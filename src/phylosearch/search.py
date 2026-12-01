@@ -140,8 +140,8 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
         raise ValueError("restarts must be at least one.")
     rng = random.Random(seed)
     score = lambda tree: sankoff_score(tree, alignment, cost_matrix)
-    provider = (lambda tree: [(candidate, value) for _, candidate, value
-                              in fast_nni_neighbours(tree, alignment, cost_matrix)]
+    provider = ((lambda tree: [(candidate, value) for _, candidate, value
+                               in fast_nni_neighbours(tree, alignment, cost_matrix)])
                 if use_views else None)
     algorithms = {"hill": hill_climbing, "annealing": simulated_annealing,
                   "great-deluge": great_deluge}
