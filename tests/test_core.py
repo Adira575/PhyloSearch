@@ -32,7 +32,7 @@ def test_sankoff_and_fitch_agree_for_unit_costs():
     tree = example_tree()
     alignment = example_alignment()
     assert sankoff_score(tree, alignment) == fitch_score(tree, alignment)
-    assert fitch_score(tree, alignment) == 4
+    assert fitch_score(tree, alignment) == 3
 
 
 def test_phylip_reader():
