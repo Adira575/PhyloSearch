@@ -25,7 +25,7 @@ class SearchResult:
     evaluations: int
     accepted_moves: int
     elapsed_seconds: float
-    history: list[tuple[float, float]]
+    history: list[tuple[float, int, float]]
 
 
 def _candidate_list(tree: Tree, score: ScoreFunction,
@@ -42,7 +42,7 @@ def hill_climbing(initial_tree: Tree, score: ScoreFunction, *, max_evaluations: 
     current, current_score = initial_tree.copy(), score(initial_tree)
     best, best_score = current.copy(), current_score
     evaluations = accepted = 0
-    history = [(0.0, best_score)]
+    history = [(0.0, 0, best_score)]
     start = time.perf_counter()
     while evaluations < max_evaluations:
         candidates = _candidate_list(current, score, fast_provider)
@@ -60,7 +60,7 @@ def hill_climbing(initial_tree: Tree, score: ScoreFunction, *, max_evaluations: 
         accepted += 1
         if current_score < best_score:
             best, best_score = current.copy(), current_score
-        history.append((time.perf_counter() - start, best_score))
+        history.append((time.perf_counter() - start, evaluations, best_score))
     return SearchResult(best, best_score, evaluations, accepted,
                         time.perf_counter() - start, history)
 
@@ -155,7 +155,7 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
         provider = FastNNIProvider(initial.copy(), alignment, cost_matrix) if use_views else None
         result = algorithms[mode](initial, score, max_evaluations=max_evaluations,
                                   seed=run_seed, fast_provider=provider, **kwargs)
-        combined_history.extend((t + total_elapsed, s) for t, s in result.history)
+        combined_history.extend((t + total_elapsed, e + total_evaluations, s)\n                               for t, e, s in result.history)
         total_evaluations += result.evaluations
         total_accepted += result.accepted_moves
         total_elapsed += result.elapsed_seconds
