@@ -46,16 +46,14 @@ def hill_climbing(initial_tree: Tree, score: ScoreFunction, *, max_evaluations: 
     start = time.perf_counter()
     while evaluations < max_evaluations:
         candidates = _candidate_list(current, score, fast_provider)
+        evaluations += len(candidates)
         rng.shuffle(candidates)
         chosen, chosen_score = None, current_score
         for candidate, candidate_score in candidates:
-            evaluations += 1
             if candidate_score < chosen_score:
                 chosen, chosen_score = candidate, candidate_score
                 if first_improvement:
                     break
-            if evaluations >= max_evaluations:
-                break
         if chosen is None:
             break
         current, current_score = chosen, chosen_score
@@ -84,8 +82,8 @@ def simulated_annealing(initial_tree: Tree, score: ScoreFunction, *,
         candidates = _candidate_list(current, score, fast_provider)
         if not candidates:
             break
+        evaluations += len(candidates)
         candidate, candidate_score = rng.choice(candidates)
-        evaluations += 1
         delta = candidate_score - current_score
         if delta <= 0 or rng.random() < math.exp(-delta / max(temperature, 1e-12)):
             current, current_score = candidate, candidate_score
@@ -115,8 +113,8 @@ def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
         candidates = _candidate_list(current, score, fast_provider)
         if not candidates:
             break
+        evaluations += len(candidates)
         candidate, candidate_score = rng.choice(candidates)
-        evaluations += 1
         if candidate_score <= level:
             current, current_score = candidate, candidate_score
             accepted += 1
