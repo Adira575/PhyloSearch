@@ -12,8 +12,10 @@ from .alignment import Alignment
 from .nni import nni_neighbours
 from .parsimony import DNA_COST, sankoff_score
 from .tree import Tree
+from .views import fast_nni_neighbours
 
 ScoreFunction = Callable[[Tree], float]
+NeighbourProvider = Callable[[Tree], list[tuple[Tree, float]]]
 
 
 @dataclass
@@ -26,37 +28,37 @@ class SearchResult:
     history: list[tuple[float, float]]
 
 
-def _score_function(alignment: Alignment, cost_matrix) -> ScoreFunction:
-    return lambda tree: sankoff_score(tree, alignment, cost_matrix)
+def _candidate_list(tree: Tree, score: ScoreFunction,
+                    fast_provider: NeighbourProvider | None):
+    if fast_provider is not None:
+        return fast_provider(tree)
+    return [(candidate, score(candidate)) for _, candidate in nni_neighbours(tree)]
 
 
 def hill_climbing(initial_tree: Tree, score: ScoreFunction, *, max_evaluations: int = 10000,
-                  first_improvement: bool = False, seed: int | None = None) -> SearchResult:
+                  first_improvement: bool = False, seed: int | None = None,
+                  fast_provider: NeighbourProvider | None = None) -> SearchResult:
     rng = random.Random(seed)
-    current = initial_tree.copy()
-    current_score = score(current)
-    best = current.copy()
-    best_score = current_score
+    current, current_score = initial_tree.copy(), score(initial_tree)
+    best, best_score = current.copy(), current_score
     evaluations = accepted = 0
     history = [(0.0, best_score)]
     start = time.perf_counter()
     while evaluations < max_evaluations:
-        candidates = list(nni_neighbours(current))
+        candidates = _candidate_list(current, score, fast_provider)
         rng.shuffle(candidates)
-        chosen = None
-        best_candidate_score = current_score
-        for _, candidate in candidates:
-            candidate_score = score(candidate)
+        chosen, chosen_score = None, current_score
+        for candidate, candidate_score in candidates:
             evaluations += 1
-            if candidate_score < best_candidate_score:
-                chosen, best_candidate_score = candidate, candidate_score
+            if candidate_score < chosen_score:
+                chosen, chosen_score = candidate, candidate_score
                 if first_improvement:
                     break
             if evaluations >= max_evaluations:
                 break
         if chosen is None:
             break
-        current, current_score = chosen, best_candidate_score
+        current, current_score = chosen, chosen_score
         accepted += 1
         if current_score < best_score:
             best, best_score = current.copy(), current_score
@@ -67,23 +69,22 @@ def hill_climbing(initial_tree: Tree, score: ScoreFunction, *, max_evaluations: 
 
 def simulated_annealing(initial_tree: Tree, score: ScoreFunction, *,
                         max_evaluations: int = 10000, initial_temperature: float = 5.0,
-                        cooling_rate: float = 0.995, seed: int | None = None) -> SearchResult:
+                        cooling_rate: float = 0.995, seed: int | None = None,
+                        fast_provider: NeighbourProvider | None = None) -> SearchResult:
     if initial_temperature <= 0 or not 0 < cooling_rate < 1:
         raise ValueError("Temperature must be positive and cooling_rate must be in (0, 1).")
     rng = random.Random(seed)
-    current = initial_tree.copy()
-    current_score = score(current)
+    current, current_score = initial_tree.copy(), score(initial_tree)
     best, best_score = current.copy(), current_score
     temperature = initial_temperature
     evaluations = accepted = 0
     history = [(0.0, best_score)]
     start = time.perf_counter()
     while evaluations < max_evaluations:
-        candidates = list(nni_neighbours(current))
+        candidates = _candidate_list(current, score, fast_provider)
         if not candidates:
             break
-        _, candidate = rng.choice(candidates)
-        candidate_score = score(candidate)
+        candidate, candidate_score = rng.choice(candidates)
         evaluations += 1
         delta = candidate_score - current_score
         if delta <= 0 or rng.random() < math.exp(-delta / max(temperature, 1e-12)):
@@ -99,23 +100,22 @@ def simulated_annealing(initial_tree: Tree, score: ScoreFunction, *,
 
 def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
                  max_evaluations: int = 10000, water_level: float | None = None,
-                 rain_rate: float = 0.01, seed: int | None = None) -> SearchResult:
+                 rain_rate: float = 0.01, seed: int | None = None,
+                 fast_provider: NeighbourProvider | None = None) -> SearchResult:
     if rain_rate < 0:
         raise ValueError("rain_rate must be non-negative.")
     rng = random.Random(seed)
-    current = initial_tree.copy()
-    current_score = score(current)
+    current, current_score = initial_tree.copy(), score(initial_tree)
     best, best_score = current.copy(), current_score
     level = float(water_level) if water_level is not None else current_score + max(1.0, current_score * 0.1)
     evaluations = accepted = 0
     history = [(0.0, best_score)]
     start = time.perf_counter()
     while evaluations < max_evaluations:
-        candidates = list(nni_neighbours(current))
+        candidates = _candidate_list(current, score, fast_provider)
         if not candidates:
             break
-        _, candidate = rng.choice(candidates)
-        candidate_score = score(candidate)
+        candidate, candidate_score = rng.choice(candidates)
         evaluations += 1
         if candidate_score <= level:
             current, current_score = candidate, candidate_score
@@ -131,19 +131,20 @@ def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
 def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
                          restarts: int = 5, max_evaluations: int = 10000,
                          seed: int | None = None, cost_matrix=DNA_COST,
-                         start_method: str = "stepwise", **kwargs) -> SearchResult:
-    """Run a selected search mode from independently seeded starting trees."""
+                         start_method: str = "stepwise", use_views: bool = True,
+                         **kwargs) -> SearchResult:
+    """Run a search mode from independently seeded starts and return the best run."""
     from .starting_tree import neighbour_joining, stepwise_addition
 
     if restarts < 1:
         raise ValueError("restarts must be at least one.")
     rng = random.Random(seed)
-    score = _score_function(alignment, cost_matrix)
-    algorithms = {
-        "hill": hill_climbing,
-        "annealing": simulated_annealing,
-        "great-deluge": great_deluge,
-    }
+    score = lambda tree: sankoff_score(tree, alignment, cost_matrix)
+    provider = (lambda tree: [(candidate, value) for _, candidate, value
+                              in fast_nni_neighbours(tree, alignment, cost_matrix)]
+                if use_views else None)
+    algorithms = {"hill": hill_climbing, "annealing": simulated_annealing,
+                  "great-deluge": great_deluge}
     if mode not in algorithms:
         raise ValueError(f"Unknown search mode {mode!r}; choose {', '.join(algorithms)}.")
     if start_method not in {"stepwise", "nj"}:
@@ -154,7 +155,7 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
         initial = (stepwise_addition(alignment, seed=run_seed, cost_matrix=cost_matrix)
                    if start_method == "stepwise" else neighbour_joining(alignment))
         result = algorithms[mode](initial, score, max_evaluations=max_evaluations,
-                                  seed=run_seed, **kwargs)
+                                  seed=run_seed, fast_provider=provider, **kwargs)
         if best_result is None or result.score < best_result.score:
             best_result = result
     assert best_result is not None
