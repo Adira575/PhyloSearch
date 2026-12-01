@@ -23,6 +23,8 @@ def sankoff_score(tree: Tree, alignment: Alignment,
         raise ValueError("Cost matrix must be non-empty and square.")
     if any(float(cost[a][b]) < 0 for a in states for b in states):
         raise ValueError("Parsimony transition costs must be non-negative.")
+    if any(float(cost[a][b]) != float(cost[b][a]) for a in states for b in states):
+        raise ValueError("Unrooted-tree scoring requires a symmetric cost matrix.")
     root = next(node for node, neighbours in tree.adjacency.items() if len(neighbours) > 1)
     total = 0.0
 
