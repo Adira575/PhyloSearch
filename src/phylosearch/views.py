@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from .alignment import Alignment
-from .nni import internal_edges, moves_for_edge, apply_move
+from .nni import NNIMove, internal_edges, moves_for_edge, apply_move
 from .parsimony import DNA_COST
 from .patterns import compress_patterns
 from .tree import Node, Tree
@@ -31,8 +31,31 @@ class DirectionalViews:
         self.cache: dict[tuple[Node, Node, int], tuple[float, ...]] = {}
 
     def invalidate(self) -> None:
-        """Invalidate cached messages after a topology edit."""
+        """Invalidate all cached messages."""
         self.cache.clear()
+
+    def invalidate_after_nni(self, move: NNIMove) -> None:
+        """Invalidate only messages whose component can include the edited edge.
+
+        Messages wholly contained in one of the four unchanged incident
+        subtrees are retained. A message is recomputed lazily on its next use.
+        """
+        u, v = move.left, move.right
+        retained = {}
+        for (source, blocked, pattern_index), vector in self.cache.items():
+            if blocked not in self.tree.adjacency.get(source, set()):
+                continue
+            component, stack = set(), [source]
+            while stack:
+                node = stack.pop()
+                if node in component:
+                    continue
+                component.add(node)
+                stack.extend(child for child in self.tree.adjacency[node]
+                             if child != blocked and child not in component)
+            if u not in component and v not in component:
+                retained[(source, blocked, pattern_index)] = vector
+        self.cache = retained
 
     def view(self, source: Node, blocked: Node, pattern_index: int) -> tuple[float, ...]:
         key = (source, blocked, pattern_index)
@@ -87,20 +110,48 @@ class DirectionalViews:
         return total
 
 
+class FastNNIProvider:
+    """Stateful fast NNI evaluator that reuses unaffected directional views."""
+
+    def __init__(self, tree: Tree, alignment: Alignment,
+                 cost_matrix: Mapping[str, Mapping[str, float]] = DNA_COST):
+        self.tree = tree
+        self.alignment = alignment
+        self.cost_matrix = cost_matrix
+        self.views = DirectionalViews(tree, alignment, cost_matrix)
+        self.candidate_moves: dict[int, NNIMove] = {}
+
+    def __call__(self, tree: Tree) -> list[tuple[Tree, float]]:
+        if tree is not self.tree:
+            move = self.candidate_moves.get(id(tree))
+            self.views.tree = tree
+            if move is None:
+                self.views.invalidate()
+            else:
+                self.views.invalidate_after_nni(move)
+            self.tree = tree
+        self.candidate_moves = {}
+        results = []
+        for u, v in internal_edges(tree):
+            left = sorted((x for x in tree.adjacency[u] if x != v), key=str)
+            right = sorted((x for x in tree.adjacency[v] if x != u), key=str)
+            for move in moves_for_edge(tree, u, v):
+                candidate = tree.copy()
+                apply_move(candidate, move)
+                if move.right_subtree == right[0]:
+                    score = self.views.nni_score(u, v, left[1], right[0],
+                                                 left[0], right[1])
+                else:
+                    score = self.views.nni_score(u, v, left[1], right[1],
+                                                 left[0], right[0])
+                self.candidate_moves[id(candidate)] = move
+                results.append((candidate, score))
+        return results
+
+
 def fast_nni_neighbours(tree: Tree, alignment: Alignment,
                         cost_matrix: Mapping[str, Mapping[str, float]] = DNA_COST):
-    """Yield (move, candidate_tree, score) using four cached directional views."""
-    views = DirectionalViews(tree, alignment, cost_matrix)
-    for u, v in internal_edges(tree):
-        left = sorted((x for x in tree.adjacency[u] if x != v), key=str)
-        right = sorted((x for x in tree.adjacency[v] if x != u), key=str)
-        for move in moves_for_edge(tree, u, v):
-            candidate = tree.copy()
-            apply_move(candidate, move)
-            if move.right_subtree == right[0]:
-                score = views.nni_score(u, v, left[1], right[0],
-                                        left[0], right[1])
-            else:
-                score = views.nni_score(u, v, left[1], right[1],
-                                        left[0], right[0])
-            yield move, candidate, score
+    """Yield (move, candidate tree, score) using four cached directional views."""
+    provider = FastNNIProvider(tree, alignment, cost_matrix)
+    for candidate, score in provider(tree):
+        yield provider.candidate_moves[id(candidate)], candidate, score
