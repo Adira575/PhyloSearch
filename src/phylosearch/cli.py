@@ -31,6 +31,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--temperature", type=float, default=5.0)
     parser.add_argument("--cooling-rate", type=float, default=0.995)
     parser.add_argument("--rain-rate", type=float, default=0.01)
+    parser.add_argument("--no-views", action="store_true",
+                        help="Use full Sankoff scoring for each NNI (baseline/debug mode)")
     return parser
 
 
@@ -51,10 +53,10 @@ def main(argv: list[str] | None = None) -> int:
     result = search_with_restarts(
         alignment, mode=args.mode, restarts=args.restarts,
         max_evaluations=args.max_evaluations, seed=args.seed,
-        cost_matrix=cost, start_method=args.start, **kwargs
+        cost_matrix=cost, start_method=args.start, use_views=not args.no_views, **kwargs
     )
     newick = dumps_newick(result.tree)
-    output = f"{newick}\n[&parsimony_score={result.score}]\n"
+    output = f"{newick[:-1]}[&parsimony_score={result.score}];\n"
     if args.output == "-":
         print(output, end="")
     else:
