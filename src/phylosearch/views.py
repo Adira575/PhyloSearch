@@ -12,11 +12,7 @@ from .tree import Node, Tree
 
 
 class DirectionalViews:
-    """Lazily memoized Sankoff vectors for directed edges and site patterns.
-
-    Each message stores the cost vector for the component on the source side
-    of (source, blocked), conditional on the source endpoint's state.
-    """
+    """Lazily memoized Sankoff vectors for directed edges and site patterns."""
 
     def __init__(self, tree: Tree, alignment: Alignment,
                  cost_matrix: Mapping[str, Mapping[str, float]] = DNA_COST):
@@ -24,6 +20,12 @@ class DirectionalViews:
         self.alignment = alignment
         self.cost = cost_matrix
         self.states = tuple(cost_matrix)
+        if not self.states or any(set(cost_matrix[state]) != set(self.states)
+                                  for state in self.states):
+            raise ValueError("Cost matrix must be non-empty and square.")
+        if any(float(cost_matrix[a][b]) != float(cost_matrix[b][a])
+               for a in self.states for b in self.states):
+            raise ValueError("Unrooted-tree scoring requires a symmetric cost matrix.")
         self.patterns = compress_patterns(alignment)
         self.leaf_nodes = {label: node for node, label in tree.labels.items()}
         if set(self.leaf_nodes) != set(alignment.taxa):
@@ -35,11 +37,7 @@ class DirectionalViews:
         self.cache.clear()
 
     def invalidate_after_nni(self, move: NNIMove) -> None:
-        """Invalidate only messages whose component can include the edited edge.
-
-        Messages wholly contained in one of the four unchanged incident
-        subtrees are retained. A message is recomputed lazily on its next use.
-        """
+        """Invalidate messages whose source-side component intersects the edited edge."""
         u, v = move.left, move.right
         retained = {}
         for (source, blocked, pattern_index), vector in self.cache.items():
@@ -101,8 +99,6 @@ class DirectionalViews:
         for i, pattern in enumerate(self.patterns):
             va, vb = self.view(a, u, i), self.view(b, u, i)
             vc, vd = self.view(c, v, i), self.view(d, v, i)
-            # Convert each child-side vector into a conditional cost at
-            # the adjacent central endpoint before joining across u-v.
             ua = [min(float(self.cost[sx][sa]) + va[j]
                       for j, sa in enumerate(self.states)) for sx in self.states]
             ub = [min(float(self.cost[sx][sb]) + vb[j]
