@@ -4,15 +4,29 @@
 
 ```bash
 python benchmarks/run_simulated.py --taxa 20 50 --sites 500 1000 \
-  --replicates 3 --evaluations 5000 --restarts 3
+  --replicates 3 --restarts 3 --evaluations 5000
 python benchmarks/plot_results.py results/internal_benchmark.csv
 ```
 
 The simulator returns the generating tree, so RF distance to truth is known.
-The CSV records the seed, score, evaluated moves, accepted moves, elapsed time,
-and Python-traced peak memory. Run larger settings (20–200 taxa and 500–5,000
-sites) only after a smoke run; the three search modes can be computationally
-expensive.
+The CSV records the seed, score, success against the best score observed across
+the independent runs for that dataset/mode, evaluated NNI moves, moves/second,
+accepted moves, elapsed time, and Python-traced peak memory. Run larger settings
+(20–200 taxa and 500–5,000 sites) only after a smoke run; the three search modes
+can be computationally expensive.
+
+The evaluation budget is checked between complete NNI-neighbourhood scans, so
+the total can exceed the requested budget by at most one neighbourhood. The
+reported move count includes every neighbour whose score was computed.
+
+## Directional-view microbenchmark
+
+```bash
+python benchmarks/compare_views.py --taxa 20 --sites 500
+```
+
+This verifies that view-based scores equal full Sankoff scores and measures
+the time for both approaches on the same candidate neighbourhood.
 
 ## Required external comparison
 
@@ -36,8 +50,8 @@ simulated and real-data RF interpretations.
 - RF distance to the true tree for simulations, and to competitor trees for real data.
 - NNI evaluations per second against number of taxa and distinct site patterns.
 - Fast directional-view evaluation versus full Sankoff recomputation.
-- Honest explanation of speed/quality gaps, including the cost of Python and
-  the fact that the current view cache is globally invalidated after accepted moves.
+- Honest explanation of speed/quality gaps, including Python overhead and the
+  trade-offs of stepwise addition, NNI-only search and the chosen extension.
 
 No benchmark numbers are committed as measured results until the scripts have
 actually been run on the documented machine and the competitor runs completed.
