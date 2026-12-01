@@ -12,7 +12,7 @@ from .alignment import Alignment
 from .nni import nni_neighbours
 from .parsimony import DNA_COST, sankoff_score
 from .tree import Tree
-from .views import fast_nni_neighbours
+from .views import FastNNIProvider
 
 ScoreFunction = Callable[[Tree], float]
 NeighbourProvider = Callable[[Tree], list[tuple[Tree, float]]]
@@ -140,9 +140,6 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
         raise ValueError("restarts must be at least one.")
     rng = random.Random(seed)
     score = lambda tree: sankoff_score(tree, alignment, cost_matrix)
-    provider = ((lambda tree: [(candidate, value) for _, candidate, value
-                               in fast_nni_neighbours(tree, alignment, cost_matrix)])
-                if use_views else None)
     algorithms = {"hill": hill_climbing, "annealing": simulated_annealing,
                   "great-deluge": great_deluge}
     if mode not in algorithms:
@@ -157,6 +154,7 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
         run_seed = rng.randrange(2**32)
         initial = (stepwise_addition(alignment, seed=run_seed, cost_matrix=cost_matrix)
                    if start_method == "stepwise" else neighbour_joining(alignment))
+        provider = FastNNIProvider(initial.copy(), alignment, cost_matrix) if use_views else None
         result = algorithms[mode](initial, score, max_evaluations=max_evaluations,
                                   seed=run_seed, fast_provider=provider, **kwargs)
         combined_history.extend((t + total_elapsed, s) for t, s in result.history)
