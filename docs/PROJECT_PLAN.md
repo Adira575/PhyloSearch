@@ -16,11 +16,11 @@ machine and complete the study and hand-in.
 - [x] NNI enumeration, application and undo
 - [x] Five-taxon NNI-neighbourhood tests
 - [x] Directional subtree views and O(patterns × states²) local NNI score formula
+- [x] Lazy path-local invalidation of unaffected directional views
 - [x] Hill climbing, simulated annealing and great deluge
 - [x] Random restarts for all three search modes
 - [x] CLI, aligned FASTA/PHYLIP input and Newick output with score
 - [x] Exhaustive enumeration and optimal-score helper for up to eight taxa
-- [ ] Path-local cache invalidation/recomputation after accepted NNI (current implementation safely rebuilds the cache)
 - [ ] Execute and verify full test suite on the team's environment
 
 ## Group extension
