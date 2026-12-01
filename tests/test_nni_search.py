@@ -4,7 +4,7 @@ from phylosearch.metrics import robinson_foulds
 from phylosearch.newick import loads_newick
 from phylosearch.nni import apply_move, nni_neighbourhood, nni_neighbours, undo_move
 from phylosearch.parsimony import fitch_score, sankoff_score
-from phylosearch.search import hill_climbing
+from phylosearch.search import hill_climbing, search_with_restarts
 from phylosearch.starting_tree import neighbour_joining, stepwise_addition
 from phylosearch.views import DirectionalViews, FastNNIProvider, fast_nni_neighbours
 
@@ -49,7 +49,6 @@ def test_path_local_view_invalidation_after_accepted_move():
     provider = FastNNIProvider(tree.copy(), alignment)
     candidates = provider(tree)
     candidate, _ = candidates[0]
-    # Calling the provider with the accepted topology triggers selective invalidation.
     provider(candidate)
     assert provider.views.score() == sankoff_score(candidate, alignment)
 
@@ -63,3 +62,12 @@ def test_hill_climbing_returns_valid_tree():
     tree = stepwise_addition(alignment, seed=2)
     result = hill_climbing(tree, lambda t: fitch_score(t, alignment), max_evaluations=100)
     result.tree.validate()
+
+
+def test_all_three_search_modes_return_valid_trees():
+    alignment = aln()
+    for mode in ("hill", "annealing", "great-deluge"):
+        result = search_with_restarts(alignment, mode=mode, restarts=2,
+                                      max_evaluations=16, seed=13)
+        result.tree.validate()
+        assert result.evaluations > 0
