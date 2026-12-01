@@ -32,3 +32,12 @@ def test_parsimony_bootstrap_produces_bounded_support():
                                  max_evaluations=20, seed=3)
     assert len(result.replicate_trees) == 2
     assert all(0 <= value <= 100 for value in result.split_support.values())
+
+
+def test_asymmetric_cost_matrix_is_rejected_for_unrooted_tree():
+    import pytest
+    alignment = read_fasta(">A\n0\n>B\n0\n>C\n1\n>D\n1\n")
+    tree = loads_newick("((A,B),(C,D));")
+    asymmetric = {"0": {"0": 0, "1": 1}, "1": {"0": 2, "1": 0}}
+    with pytest.raises(ValueError, match="symmetric"):
+        sankoff_score(tree, alignment, asymmetric)
