@@ -7,7 +7,7 @@ A Python implementation of maximum-parsimony phylogenetic tree search for the BI
 - Aligned FASTA and sequential PHYLIP input
 - Site-pattern compression with multiplicities
 - Unrooted binary tree representation and Newick reader/writer
-- Weighted Sankoff scoring for user-supplied state-cost matrices
+- Weighted Sankoff scoring for user-supplied symmetric state-cost matrices
 - Fitch unit-cost special case
 - Random-order stepwise-addition and neighbour-joining starting trees
 - NNI move enumeration, application and undo
@@ -38,8 +38,8 @@ phylosearch examples/five_taxa.fasta --mode hill --start stepwise \
 
 Try `--mode annealing` or `--mode great-deluge`. Use `--format phylip`
 for sequential PHYLIP input, `--cost-matrix examples/dna_cost_matrix.json`
-for an explicit state-cost matrix, and `--no-views` to benchmark full Sankoff
-rescoring against directional views.
+for an explicit symmetric state-cost matrix, and `--no-views` to benchmark
+full Sankoff rescoring against directional views.
 
 Parsimony bootstrap is available as a separate command:
 
@@ -53,8 +53,10 @@ Run `python -m phylosearch --help` or `phylosearch-bootstrap --help` for options
 ## Algorithm notes
 
 Sankoff scoring uses dynamic programming over each distinct site pattern and
-multiplies the optimum by its multiplicity. Directional subtree messages are
-computed on demand and reused to score the two NNI alternatives around an
+multiplies the optimum by its multiplicity. The unrooted-tree implementation
+requires a symmetric, non-negative transition-cost matrix so the score does
+not depend on the arbitrary computational root. Directional subtree messages
+are computed on demand and reused to score the two NNI alternatives around an
 internal edge in O(patterns × states²) time per move. When an NNI is accepted,
 messages whose components intersect the edited central edge are invalidated;
 unaffected subtree messages are retained and recomputed lazily.
@@ -86,5 +88,6 @@ memory, score, RF distance and NNI evaluations. Do not report unrun numbers.
   written report, presentation, meeting log and contribution statement still
   require the team's participation and execution.
 
-See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) and
+See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md),
+[docs/ALGORITHMS.md](docs/ALGORITHMS.md) and
 [benchmarks/README.md](benchmarks/README.md).
