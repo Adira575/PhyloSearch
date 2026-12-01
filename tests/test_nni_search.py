@@ -6,7 +6,7 @@ from phylosearch.nni import apply_move, nni_neighbourhood, nni_neighbours, undo_
 from phylosearch.parsimony import fitch_score, sankoff_score
 from phylosearch.search import hill_climbing
 from phylosearch.starting_tree import neighbour_joining, stepwise_addition
-from phylosearch.views import DirectionalViews
+from phylosearch.views import DirectionalViews, fast_nni_neighbours
 
 
 def aln():
@@ -35,6 +35,13 @@ def test_views_match_full_score():
     alignment = aln()
     tree = stepwise_addition(alignment, seed=5)
     assert DirectionalViews(tree, alignment).score() == sankoff_score(tree, alignment)
+
+
+def test_fast_nni_scores_match_full_sankoff():
+    alignment = aln()
+    tree = stepwise_addition(alignment, seed=5)
+    for _, candidate, fast_score in fast_nni_neighbours(tree, alignment):
+        assert fast_score == sankoff_score(candidate, alignment)
 
 
 def test_exhaustive_five_taxa_count():
