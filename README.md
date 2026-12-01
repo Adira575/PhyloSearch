@@ -11,11 +11,12 @@ A Python implementation of maximum-parsimony phylogenetic tree search for the BI
 - Fitch unit-cost special case
 - Random-order stepwise-addition and neighbour-joining starting trees
 - NNI move enumeration, application and undo
-- Lazy directional subtree Sankoff views and view-based NNI scoring
+- Lazy directional subtree Sankoff views, fast NNI scoring and path-local invalidation
 - Hill climbing, simulated annealing and great-deluge search
 - Random restarts, Newick output and a command-line interface
-- Exhaustive enumeration of small unrooted binary trees and RF distance
-- Reproducible toy DNA simulator
+- Exhaustive enumeration and optimal-score helper for up to eight taxa
+- Parsimony bootstrap split-support extension
+- Reproducible simulation and benchmark scripts
 
 ## Installation
 
@@ -35,46 +36,55 @@ phylosearch examples/five_taxa.fasta --mode hill --start stepwise \
   --restarts 5 --max-evaluations 10000 --seed 7 --output best_tree.nwk
 ```
 
-Try the other search modes with `--mode annealing` or `--mode great-deluge`.
-Use `--format phylip` for sequential PHYLIP input and `--cost-matrix` to provide
-a JSON state-transition matrix. Run `python -m phylosearch --help` for all options.
+Try `--mode annealing` or `--mode great-deluge`. Use `--format phylip`
+for sequential PHYLIP input, `--cost-matrix examples/dna_cost_matrix.json`
+for an explicit state-cost matrix, and `--no-views` to benchmark full Sankoff
+rescoring against directional views.
+
+Parsimony bootstrap is available as a separate command:
+
+```bash
+phylosearch-bootstrap examples/five_taxa.fasta --replicates 100 \
+  --restarts 2 --max-evaluations 2000 --seed 7 --output-prefix results/bootstrap
+```
+
+Run `python -m phylosearch --help` or `phylosearch-bootstrap --help` for options.
 
 ## Algorithm notes
 
 Sankoff scoring uses dynamic programming over each distinct site pattern and
-multiplies the pattern's optimum by its observed multiplicity. Directional
-subtree messages are computed on demand and reused to score the two NNI
-alternatives around an internal edge. After an accepted topology change, the
-current implementation rebuilds the message cache for the new topology; the
-path-local invalidation optimization remains a performance improvement to
-complete and benchmark.
+multiplies the optimum by its multiplicity. Directional subtree messages are
+computed on demand and reused to score the two NNI alternatives around an
+internal edge in O(patterns × states²) time per move. When an NNI is accepted,
+messages whose components intersect the edited central edge are invalidated;
+unaffected subtree messages are retained and recomputed lazily.
 
 The neighbour-joining start uses pairwise p-distances. It is an alternative
 initialization heuristic, not a substitution-model-corrected distance estimator.
+The simulated DNA generator is a transparent toy model for reproducible tests,
+not a replacement for Seq-Gen or INDELible.
 
 ## Validation and study
 
-The tests include a four-taxon, three-site hand-checkable parsimony example,
-five-taxon NNI checks, stepwise/NJ validity, and agreement between fast NNI
-scores and full Sankoff recomputation. Exhaustive enumeration is intended for
-small instances (up to eight taxa).
+Tests cover the four-taxon, three-site hand-checkable example, five-taxon NNI
+neighbourhoods, stepwise/NJ validity, exhaustive small-tree counts, and
+agreement between view-based NNI scores and full Sankoff recomputation.
+The exhaustive helper refuses more than eight taxa.
 
-The project study should use simulated alignments with known trees and real
-alignments, and compare with MPBoot and TNT under the same machine and resource
-budget. Do not treat the toy simulator as a replacement for Seq-Gen or
-INDELible. Record software versions, seeds, input data provenance, wall time,
-peak memory, score, RF distance, and the number of moves evaluated.
+The study scripts are in [benchmarks/](benchmarks/). The required external
+comparison is with MPBoot and TNT, with IQ-TREE's parsimony starting tree as
+an additional baseline. Use identical input alignments, machine, CPU limits
+and stopping budgets. Record versions, seeds, provenance, wall time, peak
+memory, score, RF distance and NNI evaluations. Do not report unrun numbers.
 
-## Current limitations
+## Important scope notes
 
 - PHYLIP support is sequential (one line per taxon), not interleaved.
-- The CLI currently reports a best Newick tree and summary metrics; richer
-  machine-readable logs and experiment plotting are separate study tasks.
-- Directional cache invalidation is currently global after a topology move.
-- A group-approved project extension still needs to be selected, implemented
-  and evaluated. Candidate extensions from the topic sheet include SPR,
-  bit-parallel Fitch, multi-threaded restarts, strict consensus, and bootstrap.
+- The bootstrap extension is implemented; the five-member team should confirm
+  that it is the extension they want to present to the tutor.
+- The actual external competitor runs, real-data acquisition, final plots,
+  written report, presentation, meeting log and contribution statement still
+  require the team's participation and execution.
 
-## Development
-
-See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) and
+[benchmarks/README.md](benchmarks/README.md).
