@@ -5,15 +5,17 @@
 ```bash
 python benchmarks/run_simulated.py --taxa 20 50 --sites 500 1000 \
   --replicates 3 --restarts 3 --evaluations 5000
-python benchmarks/plot_results.py results/internal_benchmark.csv
+python benchmarks/plot_results.py results/internal_benchmark.csv \
+  --trajectory-csv results/internal_benchmark_trajectory.csv
 ```
 
 The simulator returns the generating tree, so RF distance to truth is known.
-The CSV records the seed, score, success against the best score observed across
-the independent runs for that dataset/mode, evaluated NNI moves, moves/second,
-accepted moves, elapsed time, and Python-traced peak memory. Run larger settings
-(20–200 taxa and 500–5,000 sites) only after a smoke run; the three search modes
-can be computationally expensive.
+The final-results CSV records seed, score, success against the best score observed
+across independent runs for that dataset/mode, evaluated NNI moves, moves/second,
+accepted moves, elapsed time and Python-traced peak memory. A second CSV records
+the best-score trajectory against wall time and evaluated moves. Run larger
+settings (20–200 taxa and 500–5,000 sites) only after a smoke run; the three
+search modes can be computationally expensive.
 
 The evaluation budget is checked between complete NNI-neighbourhood scans, so
 the total can exceed the requested budget by at most one neighbourhood. The
