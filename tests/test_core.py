@@ -39,3 +39,15 @@ def test_phylip_reader():
     from phylosearch.alignment import read_phylip
     alignment = read_phylip("4 3\nA AAG\nB AAT\nC GAT\nD GGT\n")
     assert alignment.n_sites == 3
+
+
+def test_cli_writes_parseable_newick_with_score(tmp_path):
+    from phylosearch.cli import main
+
+    output = tmp_path / "best.nwk"
+    alignment = tmp_path / "input.fasta"
+    alignment.write_text(">A\nAAG\n>B\nAAT\n>C\nGAT\n>D\nGGT\n", encoding="utf-8")
+    assert main([str(alignment), "--restarts", "1", "--max-evaluations", "4",
+                 "--seed", "2", "--output", str(output)]) == 0
+    parsed = loads_newick(output.read_text(encoding="utf-8"))
+    parsed.validate()
