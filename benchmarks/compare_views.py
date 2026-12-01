@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from phylosearch.alignment import Alignment
-from phylosearch.metrics import robinson_foulds
+from phylosearch.nni import nni_neighbours
 from phylosearch.parsimony import sankoff_score
 from phylosearch.simulation import simulate_alignment
 from phylosearch.starting_tree import stepwise_addition
@@ -26,12 +26,13 @@ def main():
     alignment = simulate_alignment(tree, n_sites=args.sites, seed=args.seed + 1)
 
     start = time.perf_counter()
-    candidates = list(fast_nni_neighbours(tree, alignment))
-    views_seconds = time.perf_counter() - start
-    start = time.perf_counter()
-    full_scores = [sankoff_score(candidate, alignment) for _, candidate, _ in candidates]
+    full_candidates = list(nni_neighbours(tree))
+    full_scores = [sankoff_score(candidate, alignment) for _, candidate in full_candidates]
     full_seconds = time.perf_counter() - start
-    view_scores = [score for _, _, score in candidates]
+    start = time.perf_counter()
+    view_candidates = list(fast_nni_neighbours(tree, alignment))
+    views_seconds = time.perf_counter() - start
+    view_scores = [score for _, _, score in view_candidates]
     if full_scores != view_scores:
         raise AssertionError("Directional-view scores disagree with full Sankoff scores.")
 
