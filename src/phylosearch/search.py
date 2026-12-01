@@ -150,13 +150,21 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
     if start_method not in {"stepwise", "nj"}:
         raise ValueError("start_method must be 'stepwise' or 'nj'.")
     best_result = None
+    total_evaluations = total_accepted = 0
+    total_elapsed = 0.0
+    combined_history = []
     for _ in range(restarts):
         run_seed = rng.randrange(2**32)
         initial = (stepwise_addition(alignment, seed=run_seed, cost_matrix=cost_matrix)
                    if start_method == "stepwise" else neighbour_joining(alignment))
         result = algorithms[mode](initial, score, max_evaluations=max_evaluations,
                                   seed=run_seed, fast_provider=provider, **kwargs)
+        combined_history.extend((t + total_elapsed, s) for t, s in result.history)
+        total_evaluations += result.evaluations
+        total_accepted += result.accepted_moves
+        total_elapsed += result.elapsed_seconds
         if best_result is None or result.score < best_result.score:
             best_result = result
     assert best_result is not None
-    return best_result
+    return SearchResult(best_result.tree, best_result.score, total_evaluations,
+                        total_accepted, total_elapsed, combined_history)
