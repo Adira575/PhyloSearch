@@ -76,7 +76,7 @@ def simulated_annealing(initial_tree: Tree, score: ScoreFunction, *,
     best, best_score = current.copy(), current_score
     temperature = initial_temperature
     evaluations = accepted = 0
-    history = [(0.0, best_score)]
+    history = [(0.0, 0, best_score)]
     start = time.perf_counter()
     while evaluations < max_evaluations:
         candidates = _candidate_list(current, score, fast_provider)
@@ -90,7 +90,7 @@ def simulated_annealing(initial_tree: Tree, score: ScoreFunction, *,
             accepted += 1
             if current_score < best_score:
                 best, best_score = current.copy(), current_score
-                history.append((time.perf_counter() - start, best_score))
+                history.append((time.perf_counter() - start, evaluations, best_score))
         temperature *= cooling_rate
     return SearchResult(best, best_score, evaluations, accepted,
                         time.perf_counter() - start, history)
@@ -107,7 +107,7 @@ def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
     best, best_score = current.copy(), current_score
     level = float(water_level) if water_level is not None else current_score + max(1.0, current_score * 0.1)
     evaluations = accepted = 0
-    history = [(0.0, best_score)]
+    history = [(0.0, 0, best_score)]
     start = time.perf_counter()
     while evaluations < max_evaluations:
         candidates = _candidate_list(current, score, fast_provider)
@@ -120,7 +120,7 @@ def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
             accepted += 1
             if current_score < best_score:
                 best, best_score = current.copy(), current_score
-                history.append((time.perf_counter() - start, best_score))
+                history.append((time.perf_counter() - start, evaluations, best_score))
         level -= rain_rate
     return SearchResult(best, best_score, evaluations, accepted,
                         time.perf_counter() - start, history)
