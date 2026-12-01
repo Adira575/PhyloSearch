@@ -101,8 +101,18 @@ class DirectionalViews:
         for i, pattern in enumerate(self.patterns):
             va, vb = self.view(a, u, i), self.view(b, u, i)
             vc, vd = self.view(c, v, i), self.view(d, v, i)
+            # Convert each child-side vector into a conditional cost at
+            # the adjacent central endpoint before joining across u-v.
+            ua = [min(float(self.cost[sx][sa]) + va[j]
+                      for j, sa in enumerate(self.states)) for sx in self.states]
+            ub = [min(float(self.cost[sx][sb]) + vb[j]
+                      for j, sb in enumerate(self.states)) for sx in self.states]
+            vc_at_v = [min(float(self.cost[sy][sc]) + vc[j]
+                           for j, sc in enumerate(self.states)) for sy in self.states]
+            vd_at_v = [min(float(self.cost[sy][sd]) + vd[j]
+                           for j, sd in enumerate(self.states)) for sy in self.states]
             best = min(
-                va[x] + vb[x] + float(self.cost[sx][sy]) + vc[y] + vd[y]
+                ua[x] + ub[x] + float(self.cost[sx][sy]) + vc_at_v[y] + vd_at_v[y]
                 for x, sx in enumerate(self.states)
                 for y, sy in enumerate(self.states)
             )
