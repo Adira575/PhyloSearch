@@ -2,10 +2,10 @@
 
 import argparse
 import csv
-import random
 import time
 from pathlib import Path
 
+from phylosearch.alignment import Alignment
 from phylosearch.metrics import robinson_foulds
 from phylosearch.parsimony import sankoff_score
 from phylosearch.simulation import simulate_alignment
@@ -20,23 +20,21 @@ def main():
     parser.add_argument("--seed", type=int, default=19)
     parser.add_argument("--output", default="results/view_speed.csv")
     args = parser.parse_args()
-    rng = random.Random(args.seed)
     taxa = [f"T{i:03d}" for i in range(args.taxa)]
-    # Build a deterministic seed tree through a random synthetic alignment.
-    seed_alignment = __import__("phylosearch.alignment", fromlist=["Alignment"]).Alignment(
-        {taxon: "A" * args.sites for taxon in taxa}
-    )
+    seed_alignment = Alignment({taxon: "A" * args.sites for taxon in taxa})
     tree = stepwise_addition(seed_alignment, seed=args.seed)
     alignment = simulate_alignment(tree, n_sites=args.sites, seed=args.seed + 1)
+
+    start = time.perf_counter()
     candidates = list(fast_nni_neighbours(tree, alignment))
-    full_start = time.perf_counter()
+    views_seconds = time.perf_counter() - start
+    start = time.perf_counter()
     full_scores = [sankoff_score(candidate, alignment) for _, candidate, _ in candidates]
-    full_seconds = time.perf_counter() - full_start
-    view_start = time.perf_counter()
-    view_scores = [score for _, _, score in fast_nni_neighbours(tree, alignment)]
-    view_seconds = time.perf_counter() - view_start
+    full_seconds = time.perf_counter() - start
+    view_scores = [score for _, _, score in candidates]
     if full_scores != view_scores:
         raise AssertionError("Directional-view scores disagree with full Sankoff scores.")
+
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", newline="", encoding="utf-8") as handle:
@@ -47,11 +45,11 @@ def main():
         writer.writeheader()
         writer.writerow({
             "taxa": args.taxa, "sites": args.sites, "nni_moves": len(candidates),
-            "full_seconds": full_seconds, "views_seconds": view_seconds,
-            "speedup": full_seconds / view_seconds if view_seconds else "inf",
+            "full_seconds": full_seconds, "views_seconds": views_seconds,
+            "speedup": full_seconds / views_seconds if views_seconds else "inf",
             "scores_equal": True, "seed": args.seed
         })
-    print(f"Full Sankoff: {full_seconds:.6f}s; views: {view_seconds:.6f}s")
+    print(f"Full Sankoff: {full_seconds:.6f}s; views: {views_seconds:.6f}s")
 
 
 if __name__ == "__main__":
