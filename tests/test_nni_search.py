@@ -6,7 +6,7 @@ from phylosearch.nni import apply_move, nni_neighbourhood, nni_neighbours, undo_
 from phylosearch.parsimony import fitch_score, sankoff_score
 from phylosearch.search import hill_climbing
 from phylosearch.starting_tree import neighbour_joining, stepwise_addition
-from phylosearch.views import DirectionalViews, fast_nni_neighbours
+from phylosearch.views import DirectionalViews, FastNNIProvider, fast_nni_neighbours
 
 
 def aln():
@@ -15,8 +15,7 @@ def aln():
 
 def test_five_taxon_nni_count_and_apply_undo():
     tree = loads_newick("(((A,B),C),(D,E));")
-    neighbours = nni_neighbourhood(tree)
-    assert len(neighbours) == 4
+    assert len(nni_neighbourhood(tree)) == 4
     before = loads_newick("(((A,B),C),(D,E));")
     move, _ = next(nni_neighbours(tree))
     apply_move(tree, move)
@@ -44,9 +43,19 @@ def test_fast_nni_scores_match_full_sankoff():
         assert fast_score == sankoff_score(candidate, alignment)
 
 
+def test_path_local_view_invalidation_after_accepted_move():
+    alignment = aln()
+    tree = stepwise_addition(alignment, seed=5)
+    provider = FastNNIProvider(tree.copy(), alignment)
+    candidates = provider(tree)
+    candidate, _ = candidates[0]
+    # Calling the provider with the accepted topology triggers selective invalidation.
+    provider(candidate)
+    assert provider.views.score() == sankoff_score(candidate, alignment)
+
+
 def test_exhaustive_five_taxa_count():
-    trees = list(all_unrooted_binary_trees(["A", "B", "C", "D", "E"]))
-    assert len(trees) == 15
+    assert len(list(all_unrooted_binary_trees(["A", "B", "C", "D", "E"]))) == 15
 
 
 def test_hill_climbing_returns_valid_tree():
