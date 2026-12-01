@@ -1,0 +1,43 @@
+# Experimental study workflow
+
+## Internal simulated benchmark
+
+```bash
+python benchmarks/run_simulated.py --taxa 20 50 --sites 500 1000 \
+  --replicates 3 --evaluations 5000 --restarts 3
+python benchmarks/plot_results.py results/internal_benchmark.csv
+```
+
+The simulator returns the generating tree, so RF distance to truth is known.
+The CSV records the seed, score, evaluated moves, accepted moves, elapsed time,
+and Python-traced peak memory. Run larger settings (20–200 taxa and 500–5,000
+sites) only after a smoke run; the three search modes can be computationally
+expensive.
+
+## Required external comparison
+
+The course topic sheet names MPBoot (IQ-TREE family) and TNT, with IQ-TREE's
+parsimony starting tree as a quick baseline. Install and record exact versions
+of the tools on the same machine used for PhyloSearch. Use the same alignment
+files and document the exact command line, settings, CPU allocation, and
+stopping budget for each tool. Preserve raw logs and parse the final tree and
+score into a separate CSV with columns:
+
+`dataset,tool,version,score,elapsed_seconds,peak_memory_bytes,rf_to_truth,seed`
+
+For real alignments there is no known true tree; compare against the best
+competitor tree and report RF distance between inferred trees. Do not mix
+simulated and real-data RF interpretations.
+
+## Required figures and discussion
+
+- Score against elapsed time and number of NNI evaluations for multiple runs.
+- Fraction of restarts reaching the best-known score.
+- RF distance to the true tree for simulations, and to competitor trees for real data.
+- NNI evaluations per second against number of taxa and distinct site patterns.
+- Fast directional-view evaluation versus full Sankoff recomputation.
+- Honest explanation of speed/quality gaps, including the cost of Python and
+  the fact that the current view cache is globally invalidated after accepted moves.
+
+No benchmark numbers are committed as measured results until the scripts have
+actually been run on the documented machine and the competitor runs completed.
