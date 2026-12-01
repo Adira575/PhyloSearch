@@ -10,10 +10,12 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [{name = "BIOINF4103 Group Project"}]
-dependencies = []
+
+[project.scripts]
+phylosearch = "phylosearch.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4", "ruff>=0.4"]
+dev = ["pytest>=7.4", "ruff>=0.4", "matplotlib>=3.7", "psutil>=5.9"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
