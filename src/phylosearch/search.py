@@ -157,7 +157,8 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
         provider = FastNNIProvider(initial.copy(), alignment, cost_matrix) if use_views else None
         result = algorithms[mode](initial, score, max_evaluations=max_evaluations,
                                   seed=run_seed, fast_provider=provider, **kwargs)
-        combined_history.extend((t + total_elapsed, e + total_evaluations, s)\n                               for t, e, s in result.history)
+        combined_history.extend((t + total_elapsed, e + total_evaluations, s)
+                               for t, e, s in result.history)
         total_evaluations += result.evaluations
         total_accepted += result.accepted_moves
         total_elapsed += result.elapsed_seconds
