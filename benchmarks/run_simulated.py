@@ -53,9 +53,16 @@ def main():
     fields = ["taxa", "sites", "replicate", "restart", "mode", "score", "best_known_score",
               "reached_best_known", "rf_to_true", "evaluations", "moves_per_second",
               "accepted_moves", "elapsed_seconds", "traced_peak_memory_bytes", "seed"]
-    with output.open("w", newline="", encoding="utf-8") as handle:
+    trajectory_path = output.with_name(output.stem + "_trajectory.csv")
+    with output.open("w", newline="", encoding="utf-8") as handle, \
+         trajectory_path.open("w", newline="", encoding="utf-8") as trajectory_handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
+        trajectory_writer = csv.DictWriter(trajectory_handle, fieldnames=[
+            "taxa", "sites", "replicate", "restart", "mode",
+            "elapsed_seconds", "evaluations", "best_score", "seed"
+        ])
+        trajectory_writer.writeheader()
         for n_taxa in args.taxa:
             if n_taxa < 3:
                 raise ValueError("Each benchmark tree needs at least three taxa.")
@@ -93,8 +100,16 @@ def main():
                                 "elapsed_seconds": f"{result.elapsed_seconds:.6f}",
                                 "traced_peak_memory_bytes": peak, "seed": run_seed
                             })
+                            for elapsed, evaluations, best_score in result.history:
+                                trajectory_writer.writerow({
+                                    "taxa": n_taxa, "sites": n_sites, "replicate": replicate,
+                                    "restart": restart, "mode": mode,
+                                    "elapsed_seconds": elapsed, "evaluations": evaluations,
+                                    "best_score": best_score, "seed": run_seed
+                                })
                             handle.flush()
-    print(f"Wrote {output}")
+                            trajectory_handle.flush()
+    print(f"Wrote {output} and {trajectory_path}")
 
 
 if __name__ == "__main__":
