@@ -16,7 +16,7 @@ A Python implementation of maximum-parsimony phylogenetic tree search for the BI
 - Random restarts, Newick output and a command-line interface
 - Exhaustive enumeration and optimal-score helper for up to eight taxa
 - Parsimony bootstrap split-support extension
-- Reproducible simulation and benchmark scripts
+- Reproducible simulation, benchmarking and external-tree scoring scripts
 
 ## Installation
 
@@ -84,10 +84,13 @@ memory, score, RF distance and NNI evaluations. Do not report unrun numbers.
 - PHYLIP support is sequential (one line per taxon), not interleaved.
 - The bootstrap extension is implemented; the five-member team should confirm
   that it is the extension they want to present to the tutor.
-- The actual external competitor runs, real-data acquisition, final plots,
-  written report, presentation, meeting log and contribution statement still
-  require the team's participation and execution.
+- External competitor runs, real-data acquisition, final measured results,
+  weekly meeting log, five-member contribution records and final submission
+  materials still require the team's participation and execution.
 
 See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md),
-[docs/ALGORITHMS.md](docs/ALGORITHMS.md) and
+[docs/ALGORITHMS.md](docs/ALGORITHMS.md),
+[docs/REPORT_TEMPLATE.md](docs/REPORT_TEMPLATE.md),
+[docs/PRESENTATION_OUTLINE.md](docs/PRESENTATION_OUTLINE.md),
+[docs/MEETING_LOG_TEMPLATE.md](docs/MEETING_LOG_TEMPLATE.md) and
 [benchmarks/README.md](benchmarks/README.md).
