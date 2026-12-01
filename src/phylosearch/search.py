@@ -148,7 +148,9 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
     total_evaluations = total_accepted = 0
     total_elapsed = 0.0
     combined_history = []
+    overall_start = time.perf_counter()
     for _ in range(restarts):
+        run_started = time.perf_counter()
         run_seed = rng.randrange(2**32)
         initial = (stepwise_addition(alignment, seed=run_seed, cost_matrix=cost_matrix)
                    if start_method == "stepwise" else neighbour_joining(alignment))
@@ -163,4 +165,4 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
             best_result = result
     assert best_result is not None
     return SearchResult(best_result.tree, best_result.score, total_evaluations,
-                        total_accepted, total_elapsed, combined_history)
+                        total_accepted, time.perf_counter() - overall_start, combined_history)
