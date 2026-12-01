@@ -28,7 +28,25 @@ python benchmarks/compare_views.py --taxa 20 --sites 500
 ```
 
 This verifies that view-based scores equal full Sankoff scores and measures
-the time for both approaches on the same candidate neighbourhood.
+the time for both approaches on the same candidate neighbourhood, including
+candidate generation in both measurements.
+
+## External competitor tree scoring
+
+After running MPBoot/IQ-TREE or TNT with the settings agreed by the group, save
+each final tree as a Newick file and score it on the identical alignment:
+
+```bash
+python benchmarks/score_external_trees.py data/example.fasta \
+  --tool MPBoot --version "recorded-version" --tree results/mpboot.nwk \
+  --true-tree data/known_tree.nwk
+```
+
+Repeat with `--tool TNT` and with IQ-TREE's parsimony starting-tree output.
+For real alignments omit `--true-tree`; the script reports parsimony score
+and should be supplemented with RF distances between the competitor trees.
+Record external wall time and peak memory from the tool's own run logs or
+operating-system measurements; do not infer them from tree files.
 
 ## Required external comparison
 
