@@ -27,7 +27,7 @@ def main(argv=None):
         max_evaluations=args.max_evaluations, seed=args.seed, cost_matrix=DNA_COST
     )
     prefix = Path(args.output_prefix)
-    prefix.with_suffix(".nwk").write_text(dumps_newick(result.reference.tree) + ";\n",
+    prefix.with_suffix(".nwk").write_text(dumps_newick(result.reference.tree) + "\n",
                                            encoding="utf-8")
     write_bootstrap_tsv(result, str(prefix.with_suffix(".support.tsv")))
     print(json.dumps({
