@@ -41,15 +41,18 @@ def main():
     parser.add_argument("--taxa", type=int, nargs="+", default=[20, 50])
     parser.add_argument("--sites", type=int, nargs="+", default=[500, 1000])
     parser.add_argument("--replicates", type=int, default=3)
+    parser.add_argument("--restarts", type=int, default=3,
+                        help="Independent single-start runs per mode and dataset")
     parser.add_argument("--evaluations", type=int, default=5000)
-    parser.add_argument("--restarts", type=int, default=3)
     parser.add_argument("--seed", type=int, default=11)
+    parser.add_argument("--no-views", action="store_true")
     parser.add_argument("--output", default="results/internal_benchmark.csv")
     args = parser.parse_args()
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["taxa", "sites", "replicate", "mode", "score", "rf_to_true",
-              "evaluations", "accepted_moves", "elapsed_seconds", "peak_memory_bytes", "seed"]
+    fields = ["taxa", "sites", "replicate", "restart", "mode", "score", "best_known_score",
+              "reached_best_known", "rf_to_true", "evaluations", "moves_per_second",
+              "accepted_moves", "elapsed_seconds", "traced_peak_memory_bytes", "seed"]
     with output.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
@@ -63,23 +66,34 @@ def main():
                     truth = random_binary_tree(taxa, seed)
                     alignment = simulate_alignment(truth, n_sites=n_sites, seed=seed + 1)
                     for mode in ("hill", "annealing", "great-deluge"):
-                        tracemalloc.start()
-                        result = search_with_restarts(
-                            alignment, mode=mode, restarts=args.restarts,
-                            max_evaluations=args.evaluations, seed=seed + 2
-                        )
-                        _, peak = tracemalloc.get_traced_memory()
-                        tracemalloc.stop()
-                        writer.writerow({
-                            "taxa": n_taxa, "sites": n_sites, "replicate": replicate,
-                            "mode": mode, "score": result.score,
-                            "rf_to_true": robinson_foulds(result.tree, truth),
-                            "evaluations": result.evaluations,
-                            "accepted_moves": result.accepted_moves,
-                            "elapsed_seconds": f"{result.elapsed_seconds:.6f}",
-                            "peak_memory_bytes": peak, "seed": seed
-                        })
-                        handle.flush()
+                        run_results = []
+                        for restart in range(args.restarts):
+                            run_seed = seed + restart + 2
+                            tracemalloc.start()
+                            result = search_with_restarts(
+                                alignment, mode=mode, restarts=1,
+                                max_evaluations=args.evaluations, seed=run_seed,
+                                use_views=not args.no_views
+                            )
+                            _, peak = tracemalloc.get_traced_memory()
+                            tracemalloc.stop()
+                            run_results.append((restart, run_seed, result, peak))
+                        best_known = min(item[2].score for item in run_results)
+                        for restart, run_seed, result, peak in run_results:
+                            writer.writerow({
+                                "taxa": n_taxa, "sites": n_sites, "replicate": replicate,
+                                "restart": restart, "mode": mode, "score": result.score,
+                                "best_known_score": best_known,
+                                "reached_best_known": result.score == best_known,
+                                "rf_to_true": robinson_foulds(result.tree, truth),
+                                "evaluations": result.evaluations,
+                                "moves_per_second": (result.evaluations / result.elapsed_seconds
+                                                     if result.elapsed_seconds else 0.0),
+                                "accepted_moves": result.accepted_moves,
+                                "elapsed_seconds": f"{result.elapsed_seconds:.6f}",
+                                "traced_peak_memory_bytes": peak, "seed": run_seed
+                            })
+                            handle.flush()
     print(f"Wrote {output}")
 
 
