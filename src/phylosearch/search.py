@@ -155,13 +155,14 @@ def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
         initial = (stepwise_addition(alignment, seed=run_seed, cost_matrix=cost_matrix)
                    if start_method == "stepwise" else neighbour_joining(alignment))
         provider = FastNNIProvider(initial.copy(), alignment, cost_matrix) if use_views else None
+        setup_elapsed = time.perf_counter() - run_started
         result = algorithms[mode](initial, score, max_evaluations=max_evaluations,
                                   seed=run_seed, fast_provider=provider, **kwargs)
         combined_history.extend((t + total_elapsed + setup_elapsed, e + total_evaluations, s)
                                for t, e, s in result.history)
         total_evaluations += result.evaluations
         total_accepted += result.accepted_moves
-        total_elapsed += result.elapsed_seconds
+        total_elapsed += setup_elapsed + result.elapsed_seconds
         if best_result is None or result.score < best_result.score:
             best_result = result
     assert best_result is not None
