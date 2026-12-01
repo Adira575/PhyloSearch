@@ -21,9 +21,9 @@ At a leaf, D_v(a) is zero for an observed compatible state and infinity otherwis
 For an ambiguous or missing observation, all matrix states are compatible. The
 site score is min_a D_root(a). The tree score is the sum of site-pattern scores
 multiplied by their weights. The implementation uses an arbitrary internal node
-as a computational root; the unrooted topology and score do not depend on which
-internal node is selected when the transition matrix is symmetric. For asymmetric
-costs, the chosen orientation defines the directed edge-cost convention.
+as a computational root. Because the tree is unrooted, this implementation
+requires a symmetric, non-negative transition-cost matrix; asymmetric costs
+would make the score depend on the arbitrary root orientation.
 
 Fitch scoring is the unit transition-cost special case. It is included as a
 cross-check for the DNA alphabet.
