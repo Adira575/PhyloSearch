@@ -1,0 +1,72 @@
+"""Command-line interface for PhyloSearch."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from .alignment import read_fasta, read_phylip
+from .newick import dumps_newick
+from .parsimony import DNA_COST
+from .search import search_with_restarts
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="phylosearch",
+        description="Maximum-parsimony phylogenetic tree search using NNI rearrangements.",
+    )
+    parser.add_argument("alignment", help="Aligned FASTA or sequential PHYLIP file")
+    parser.add_argument("--format", choices=("fasta", "phylip"), default="fasta")
+    parser.add_argument("--cost-matrix", help="JSON file mapping state pairs to transition costs")
+    parser.add_argument("--mode", choices=("hill", "annealing", "great-deluge"), default="hill")
+    parser.add_argument("--start", choices=("stepwise", "nj"), default="stepwise")
+    parser.add_argument("--restarts", type=int, default=5)
+    parser.add_argument("--max-evaluations", type=int, default=10000)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--output", default="-", help="Newick output path (default: stdout)")
+    parser.add_argument("--first-improvement", action="store_true",
+                        help="Hill climbing: accept the first improving NNI")
+    parser.add_argument("--temperature", type=float, default=5.0)
+    parser.add_argument("--cooling-rate", type=float, default=0.995)
+    parser.add_argument("--rain-rate", type=float, default=0.01)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    alignment = read_fasta(args.alignment) if args.format == "fasta" else read_phylip(args.alignment)
+    cost = DNA_COST
+    if args.cost_matrix:
+        raw = json.loads(Path(args.cost_matrix).read_text(encoding="utf-8"))
+        cost = {a: {b: float(value) for b, value in row.items()} for a, row in raw.items()}
+    kwargs = {}
+    if args.mode == "hill":
+        kwargs["first_improvement"] = args.first_improvement
+    elif args.mode == "annealing":
+        kwargs.update(initial_temperature=args.temperature, cooling_rate=args.cooling_rate)
+    else:
+        kwargs["rain_rate"] = args.rain_rate
+    result = search_with_restarts(
+        alignment, mode=args.mode, restarts=args.restarts,
+        max_evaluations=args.max_evaluations, seed=args.seed,
+        cost_matrix=cost, start_method=args.start, **kwargs
+    )
+    newick = dumps_newick(result.tree)
+    output = f"{newick}\n[&parsimony_score={result.score}]\n"
+    if args.output == "-":
+        print(output, end="")
+    else:
+        Path(args.output).write_text(output, encoding="utf-8")
+    print(json.dumps({
+        "score": result.score, "evaluations": result.evaluations,
+        "accepted_moves": result.accepted_moves,
+        "elapsed_seconds": result.elapsed_seconds, "mode": args.mode,
+        "restarts": args.restarts, "seed": args.seed,
+    }), file=__import__("sys").stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
