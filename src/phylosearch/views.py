@@ -23,6 +23,8 @@ class DirectionalViews:
         if not self.states or any(set(cost_matrix[state]) != set(self.states)
                                   for state in self.states):
             raise ValueError("Cost matrix must be non-empty and square.")
+        if any(float(cost_matrix[a][b]) < 0 for a in self.states for b in self.states):
+            raise ValueError("Parsimony transition costs must be non-negative.")
         if any(float(cost_matrix[a][b]) != float(cost_matrix[b][a])
                for a in self.states for b in self.states):
             raise ValueError("Unrooted-tree scoring requires a symmetric cost matrix.")
