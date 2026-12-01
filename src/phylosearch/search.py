@@ -38,12 +38,12 @@ def _candidate_list(tree: Tree, score: ScoreFunction,
 def hill_climbing(initial_tree: Tree, score: ScoreFunction, *, max_evaluations: int = 10000,
                   first_improvement: bool = False, seed: int | None = None,
                   fast_provider: NeighbourProvider | None = None) -> SearchResult:
+    start = time.perf_counter()
     rng = random.Random(seed)
     current, current_score = initial_tree.copy(), score(initial_tree)
     best, best_score = current.copy(), current_score
     evaluations = accepted = 0
-    history = [(0.0, 0, best_score)]
-    start = time.perf_counter()
+    history = [(time.perf_counter() - start, 0, best_score)]
     while evaluations < max_evaluations:
         candidates = _candidate_list(current, score, fast_provider)
         evaluations += len(candidates)
@@ -71,13 +71,13 @@ def simulated_annealing(initial_tree: Tree, score: ScoreFunction, *,
                         fast_provider: NeighbourProvider | None = None) -> SearchResult:
     if initial_temperature <= 0 or not 0 < cooling_rate < 1:
         raise ValueError("Temperature must be positive and cooling_rate must be in (0, 1).")
+    start = time.perf_counter()
     rng = random.Random(seed)
     current, current_score = initial_tree.copy(), score(initial_tree)
     best, best_score = current.copy(), current_score
     temperature = initial_temperature
     evaluations = accepted = 0
-    history = [(0.0, 0, best_score)]
-    start = time.perf_counter()
+    history = [(time.perf_counter() - start, 0, best_score)]
     while evaluations < max_evaluations:
         candidates = _candidate_list(current, score, fast_provider)
         if not candidates:
@@ -102,13 +102,13 @@ def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
                  fast_provider: NeighbourProvider | None = None) -> SearchResult:
     if rain_rate < 0:
         raise ValueError("rain_rate must be non-negative.")
+    start = time.perf_counter()
     rng = random.Random(seed)
     current, current_score = initial_tree.copy(), score(initial_tree)
     best, best_score = current.copy(), current_score
     level = float(water_level) if water_level is not None else current_score + max(1.0, current_score * 0.1)
     evaluations = accepted = 0
-    history = [(0.0, 0, best_score)]
-    start = time.perf_counter()
+    history = [(time.perf_counter() - start, 0, best_score)]
     while evaluations < max_evaluations:
         candidates = _candidate_list(current, score, fast_provider)
         if not candidates:
