@@ -13,6 +13,7 @@ authors = [{name = "BIOINF4103 Group Project"}]
 
 [project.scripts]
 phylosearch = "phylosearch.cli:main"
+phylosearch-bootstrap = "phylosearch.bootstrap_cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4", "ruff>=0.4", "matplotlib>=3.7", "psutil>=5.9"]
