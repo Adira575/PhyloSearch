@@ -51,3 +51,39 @@ def test_cli_writes_parseable_newick_with_score(tmp_path):
                  "--seed", "2", "--output", str(output)]) == 0
     parsed = loads_newick(output.read_text(encoding="utf-8"))
     parsed.validate()
+
+
+def test_pattern_matrix_shapes_weights_and_order():
+    import numpy as np
+
+    from phylosearch.patterns import pattern_matrix
+
+    alignment = read_fasta(">A\nAAGA\n>B\nAATA\n>C\nGATG\n>D\nGGTG\n")
+    pm = pattern_matrix(alignment)
+    # columns: AAGG, AAAG, GTTT, AAGG -> 3 patterns, first one twice
+    assert pm.n_patterns == 3 and pm.n_sites == 4
+    assert pm.weights.tolist() == [2, 1, 1]
+    assert pm.leaf_costs.shape == (4, 3, 4)
+    assert pm.leaf_cost("C")[0].tolist() == [np.inf, np.inf, 0.0, np.inf]  # G
+    assert pm.leaf_mask("C").tolist() == [0b0100, 0b0001, 0b1000]  # G, A, T
+    assert [p.states for p in compress_patterns(alignment)] == [
+        ("A", "A", "G", "G"), ("A", "A", "A", "G"), ("G", "T", "T", "T")]
+
+
+def test_pattern_matrix_ambiguity_and_missing_data():
+    import numpy as np
+
+    from phylosearch.patterns import pattern_matrix
+
+    alignment = read_fasta(">A\nRYU-N?\n>B\nACGTAC\n")
+    pm = pattern_matrix(alignment)
+    inf = np.inf
+    assert pm.leaf_cost("A").tolist() == [
+        [0.0, inf, 0.0, inf],   # R = A/G
+        [inf, 0.0, inf, 0.0],   # Y = C/T
+        [inf, inf, inf, 0.0],   # U read as T
+        [0.0, 0.0, 0.0, 0.0],   # gap
+        [0.0, 0.0, 0.0, 0.0],   # N
+        [0.0, 0.0, 0.0, 0.0],   # ?
+    ]
+    assert pm.leaf_mask("A").tolist() == [0b0101, 0b1010, 0b1000, 0b1111, 0b1111, 0b1111]
