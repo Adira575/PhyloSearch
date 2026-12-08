@@ -87,3 +87,34 @@ def test_pattern_matrix_ambiguity_and_missing_data():
         [0.0, 0.0, 0.0, 0.0],   # ?
     ]
     assert pm.leaf_mask("A").tolist() == [0b0101, 0b1010, 0b1000, 0b1111, 0b1111, 0b1111]
+
+
+def test_fitch_bitmask_matches_unit_sankoff_with_ambiguity():
+    import random
+
+    from phylosearch.alignment import Alignment
+    from phylosearch.exhaustive import all_unrooted_binary_trees
+
+    rng = random.Random(4)
+    for _ in range(30):
+        n_taxa, n_sites = rng.randint(3, 7), rng.randint(1, 30)
+        alignment = Alignment({f"t{i}": "".join(rng.choice("ACGTRYN-") for _ in range(n_sites))
+                               for i in range(n_taxa)})
+        tree = rng.choice(list(all_unrooted_binary_trees(list(alignment.taxa))))
+        assert fitch_score(tree, alignment) == sankoff_score(tree, alignment)
+
+
+def test_views_insertion_score_matches_full_sankoff():
+    from phylosearch.parsimony import DNA_COST, cached_pattern_matrix
+    from phylosearch.starting_tree import _insert_taxon
+    from phylosearch.views import DirectionalViews
+
+    alignment = read_fasta(">A\nAACCGGTA\n>B\nAACCGTTA\n>C\nGGCCGTTC\n"
+                           ">D\nGGTTGTAC\n>E\nAGTTATAC\n")
+    tree = loads_newick("((A,B),(C,D));")
+    patterns = cached_pattern_matrix(alignment, ("A", "C", "G", "T"))
+    views = DirectionalViews(tree, alignment, DNA_COST, patterns=patterns)
+    edges = [(u, v) for u, ns in tree.adjacency.items() for v in ns if str(u) < str(v)]
+    for serial, (u, v) in enumerate(edges):
+        fast = views.insertion_score(u, v, patterns.leaf_cost("E"))
+        assert fast == sankoff_score(_insert_taxon(tree, "E", (u, v), serial), alignment)

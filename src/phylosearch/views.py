@@ -1,121 +1,137 @@
-"""Directional Sankoff subtree views and fast local NNI scoring."""
+"""Directional Sankoff subtree views and fast local NNI scoring (NumPy).
+
+For every directed edge (source -> blocked) we cache one array of shape
+(patterns x states): the Sankoff costs of the subtree on the source side,
+already carried across the edge, i.e. the message that ``blocked`` receives
+from ``source``. A message only depends on the subtree behind ``source``, so
+after an NNI only messages whose subtree contains the changed edge are dropped.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 
+import numpy as np
+
 from .alignment import Alignment
-from .nni import NNIMove, internal_edges, moves_for_edge, apply_move
-from .parsimony import DNA_COST
-from .patterns import compress_patterns
+from .nni import NNIMove, apply_move, internal_edges, moves_for_edge
+from .parsimony import DNA_COST, cached_pattern_matrix, cost_array, edge_message
+from .patterns import PatternMatrix
 from .tree import Node, Tree
 
 
 class DirectionalViews:
-    """Lazily memoized Sankoff vectors for directed edges and site patterns."""
+    """Lazily memoized Sankoff messages, one (patterns x states) array per directed edge."""
 
     def __init__(self, tree: Tree, alignment: Alignment,
-                 cost_matrix: Mapping[str, Mapping[str, float]] = DNA_COST):
+                 cost_matrix: Mapping[str, Mapping[str, float]] = DNA_COST,
+                 patterns: PatternMatrix | None = None):
         self.tree = tree
         self.alignment = alignment
+        self.states, self.cost_array = cost_array(cost_matrix)
         self.cost = cost_matrix
-        self.states = tuple(cost_matrix)
-        if not self.states or any(set(cost_matrix[state]) != set(self.states)
-                                  for state in self.states):
-            raise ValueError("Cost matrix must be non-empty and square.")
-        if any(float(cost_matrix[a][b]) < 0 for a in self.states for b in self.states):
-            raise ValueError("Parsimony transition costs must be non-negative.")
-        if any(float(cost_matrix[a][b]) != float(cost_matrix[b][a])
-               for a in self.states for b in self.states):
-            raise ValueError("Unrooted-tree scoring requires a symmetric cost matrix.")
-        self.patterns = compress_patterns(alignment)
+        self.patterns = patterns if patterns is not None else cached_pattern_matrix(
+            alignment, self.states)
         self.leaf_nodes = {label: node for node, label in tree.labels.items()}
-        if set(self.leaf_nodes) != set(alignment.taxa):
+        if patterns is None and set(self.leaf_nodes) != set(alignment.taxa):
             raise ValueError("Tree leaves and alignment taxa must match.")
-        self.cache: dict[tuple[Node, Node, int], tuple[float, ...]] = {}
+        self.cache: dict[tuple[Node, Node], np.ndarray] = {}
 
     def invalidate(self) -> None:
         """Invalidate all cached messages."""
         self.cache.clear()
 
     def invalidate_after_nni(self, move: NNIMove) -> None:
-        """Invalidate messages whose source-side component intersects the edited edge."""
-        u, v = move.left, move.right
-        retained = {}
-        for (source, blocked, pattern_index), vector in self.cache.items():
-            if blocked not in self.tree.adjacency.get(source, set()):
-                continue
-            component, stack = set(), [source]
-            while stack:
-                node = stack.pop()
-                if node in component:
-                    continue
-                component.add(node)
-                stack.extend(child for child in self.tree.adjacency[node]
-                             if child != blocked and child not in component)
-            if u not in component and v not in component:
-                retained[(source, blocked, pattern_index)] = vector
-        self.cache = retained
+        """Update the cache after ``move`` was applied to ``self.tree``.
 
-    def view(self, source: Node, blocked: Node, pattern_index: int) -> tuple[float, ...]:
-        key = (source, blocked, pattern_index)
-        if key in self.cache:
-            return self.cache[key]
-        pattern = self.patterns[pattern_index]
-        observed = dict(zip(self.alignment.taxa, pattern.states))
-        if source in self.leaf_nodes.values():
-            symbol = observed[self.tree.labels[source]]
-            allowed = self.states if symbol in "N?-X" or symbol not in self.states else (symbol,)
-            vector = tuple(0.0 if state in allowed else float("inf") for state in self.states)
-        else:
-            children = [node for node in self.tree.adjacency[source] if node != blocked]
-            child_vectors = [self.view(child, source, pattern_index) for child in children]
-            vector = tuple(
-                sum(min(float(self.cost[state][child_state]) + child_vector[j]
-                        for j, child_state in enumerate(self.states))
-                    for child_vector in child_vectors)
-                for state in self.states
-            )
-        self.cache[key] = vector
-        return vector
+        The two swapped subtrees are unchanged, so their messages are re-keyed
+        to their new neighbour. Every message whose source side contains the
+        central edge (all edges directed away from it) is dropped.
+        """
+        u, v = move.left, move.right
+        a, c = move.left_subtree, move.right_subtree
+        moved_a, moved_c = self.cache.pop((a, u), None), self.cache.pop((c, v), None)
+        # Drop possibly stale entries for the two new edges before re-keying.
+        self.cache.pop((a, v), None)
+        self.cache.pop((c, u), None)
+        if moved_a is not None:
+            self.cache[(a, v)] = moved_a
+        if moved_c is not None:
+            self.cache[(c, u)] = moved_c
+        adjacency = self.tree.adjacency
+        self.cache.pop((u, v), None)
+        self.cache.pop((v, u), None)
+        stack = [(u, v), (v, u)]
+        while stack:
+            node, parent = stack.pop()
+            for child in adjacency[node]:
+                if child != parent:
+                    self.cache.pop((node, child), None)
+                    stack.append((child, node))
+
+    def message(self, source: Node, blocked: Node) -> np.ndarray:
+        """(patterns x states) costs that ``blocked`` receives from the subtree at ``source``."""
+        cached = self.cache.get((source, blocked))
+        if cached is not None:
+            return cached
+        # Iterative post-order over the missing messages (no recursion limit).
+        adjacency, cache = self.tree.adjacency, self.cache
+        stack = [(source, blocked, False)]
+        while stack:
+            node, parent, expanded = stack.pop()
+            if (node, parent) in cache:
+                continue
+            children = [child for child in adjacency[node] if child != parent]
+            if not expanded and children:
+                stack.append((node, parent, True))
+                stack.extend((child, node, False) for child in children
+                             if (child, node) not in cache)
+                continue
+            cache[(node, parent)] = edge_message(self._vector(node, children), self.cost_array)
+        return cache[(source, blocked)]
+
+    def _vector(self, node: Node, children) -> np.ndarray:
+        if not children:
+            return self.patterns.leaf_cost(self.tree.labels[node])
+        return sum(self.cache[(child, node)] for child in children)
+
+    def view(self, source: Node, blocked: Node) -> np.ndarray:
+        """(patterns x states) Sankoff vector of the subtree at ``source`` (not carried over the edge)."""
+        children = [child for child in self.tree.adjacency[source] if child != blocked]
+        for child in children:
+            self.message(child, source)
+        return self._vector(source, children)
 
     def score(self) -> float:
-        """Score the current tree from its three root-side directional messages."""
+        """Score the current tree from the three messages arriving at an internal node."""
         root = next(node for node, neighbours in self.tree.adjacency.items()
                     if len(neighbours) > 1)
-        total = 0.0
-        for i, pattern in enumerate(self.patterns):
-            vectors = [self.view(child, root, i) for child in self.tree.adjacency[root]]
-            best = min(
-                sum(min(float(self.cost[state][child_state]) + vectors[k][j]
-                        for j, child_state in enumerate(self.states))
-                    for k, _ in enumerate(vectors))
-                for state in self.states
-            )
-            total += best * pattern.weight
-        return total
+        total = sum(self.message(child, root) for child in self.tree.adjacency[root])
+        return float(total.min(axis=1) @ self.patterns.weights)
+
+    def _current_parent(self, x: Node, u: Node, v: Node) -> Node:
+        """Return the endpoint of edge (u, v) that x is attached to in the current tree."""
+        return u if x in self.tree.adjacency[u] else v
 
     def nni_score(self, u: Node, v: Node, a: Node, b: Node, c: Node, d: Node) -> float:
-        """Score a topology with (a,b) attached to u and (c,d) attached to v."""
-        total = 0.0
-        for i, pattern in enumerate(self.patterns):
-            va, vb = self.view(a, u, i), self.view(b, u, i)
-            vc, vd = self.view(c, v, i), self.view(d, v, i)
-            ua = [min(float(self.cost[sx][sa]) + va[j]
-                      for j, sa in enumerate(self.states)) for sx in self.states]
-            ub = [min(float(self.cost[sx][sb]) + vb[j]
-                      for j, sb in enumerate(self.states)) for sx in self.states]
-            vc_at_v = [min(float(self.cost[sy][sc]) + vc[j]
-                           for j, sc in enumerate(self.states)) for sy in self.states]
-            vd_at_v = [min(float(self.cost[sy][sd]) + vd[j]
-                           for j, sd in enumerate(self.states)) for sy in self.states]
-            best = min(
-                ua[x] + ub[x] + float(self.cost[sx][sy]) + vc_at_v[y] + vd_at_v[y]
-                for x, sx in enumerate(self.states)
-                for y, sy in enumerate(self.states)
-            )
-            total += best * pattern.weight
-        return total
+        """Score a topology with (a,b) attached to u and (c,d) attached to v.
+
+        The NNI has not been applied yet, so one subtree of each pair still hangs
+        on the other endpoint of the central edge. Each subtree message must be
+        taken towards its *current* neighbour.
+        """
+        at_u = (self.message(a, self._current_parent(a, u, v))
+                + self.message(b, self._current_parent(b, u, v)))
+        at_v = (self.message(c, self._current_parent(c, u, v))
+                + self.message(d, self._current_parent(d, u, v)))
+        total = at_u + edge_message(at_v, self.cost_array)
+        return float(total.min(axis=1) @ self.patterns.weights)
+
+    def insertion_score(self, u: Node, v: Node, leaf_vector: np.ndarray) -> float:
+        """Score after attaching a new leaf (given as patterns x states) onto edge u-v."""
+        total = (self.message(u, v) + self.message(v, u)
+                 + edge_message(leaf_vector, self.cost_array))
+        return float(total.min(axis=1) @ self.patterns.weights)
 
 
 class FastNNIProvider:

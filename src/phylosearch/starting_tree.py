@@ -4,12 +4,8 @@ import random
 from itertools import combinations
 
 from .alignment import Alignment
-from .parsimony import DNA_COST, sankoff_score
+from .parsimony import DNA_COST, cached_pattern_matrix, cost_array
 from .tree import Tree
-
-
-def _subset_alignment(alignment: Alignment, taxa: list[str]) -> Alignment:
-    return Alignment({taxon: alignment.sequences[taxon] for taxon in taxa})
 
 
 def _insert_taxon(tree: Tree, taxon: str, edge: tuple[object, object], serial: int) -> Tree:
@@ -41,15 +37,20 @@ def stepwise_addition(alignment: Alignment, *, seed: int | None = None,
         tree.add_node(leaf, taxon)
         tree.add_edge("root3", leaf)
 
+    # Each insertion edge is scored from the two directional views across it
+    # plus the new leaf (O(patterns) per edge) instead of a full Sankoff pass.
+    from .views import DirectionalViews
+
+    states, _ = cost_array(cost_matrix)
+    patterns = cached_pattern_matrix(alignment, states)
     for serial, taxon in enumerate(order[3:], start=1):
-        partial = _subset_alignment(alignment, order[:3 + serial])
-        candidates = []
+        views = DirectionalViews(tree, alignment, cost_matrix, patterns=patterns)
+        leaf_vector = patterns.leaf_cost(taxon)
         edges = [(u, v) for u, ns in tree.adjacency.items() for v in ns if str(u) < str(v)]
-        for edge in edges:
-            candidate = _insert_taxon(tree, taxon, edge, serial)
-            candidates.append((sankoff_score(candidate, partial, cost_matrix), candidate))
-        best_score = min(score for score, _ in candidates)
-        tree = rng.choice([candidate for score, candidate in candidates if score == best_score])
+        scores = [views.insertion_score(u, v, leaf_vector) for u, v in edges]
+        best_score = min(scores)
+        edge = rng.choice([edge for edge, score in zip(edges, scores) if score == best_score])
+        tree = _insert_taxon(tree, taxon, edge, serial)
     tree.validate()
     return tree
 
