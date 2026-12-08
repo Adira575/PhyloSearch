@@ -71,3 +71,32 @@ def test_all_three_search_modes_return_valid_trees():
                                       max_evaluations=16, seed=13)
         result.tree.validate()
         assert result.evaluations > 0
+
+
+def test_views_nni_scores_match_sankoff_over_accepted_moves():
+    """Regression test: views-based NNI scores must equal full Sankoff scores
+    for every neighbour, also after several accepted moves (cache reuse),
+    with unit costs and with a transition/transversion cost matrix."""
+    import random
+
+    from phylosearch.alignment import Alignment
+    from phylosearch.parsimony import DNA_COST
+    from phylosearch.simulation import simulate_alignment
+
+    ts_tv = {x: {y: 0 if x == y else (1 if {x, y} in ({"A", "G"}, {"C", "T"}) else 2)
+                 for y in "ACGT"} for x in "ACGT"}
+    for seed in range(3):
+        true_tree = stepwise_addition(Alignment({f"t{i}": "A" for i in range(10)}), seed=seed)
+        alignment = simulate_alignment(true_tree, n_sites=80, seed=seed,
+                                       substitution_probability=0.1)
+        for cost in (DNA_COST, ts_tv):
+            start = stepwise_addition(alignment, seed=seed + 100, cost_matrix=cost)
+            provider = FastNNIProvider(start, alignment, cost_matrix=cost)
+            rng = random.Random(seed)
+            for _ in range(4):
+                candidates = provider(provider.tree)
+                for candidate, fast_score in candidates:
+                    assert fast_score == sankoff_score(candidate, alignment, cost)
+                chosen, _ = rng.choice(candidates)
+                provider(chosen)
+                assert provider.views.score() == sankoff_score(chosen, alignment, cost)

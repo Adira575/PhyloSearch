@@ -45,7 +45,7 @@ def main():
         ])
         writer.writeheader()
         writer.writerow({
-            "taxa": args.taxa, "sites": args.sites, "nni_moves": len(candidates),
+            "taxa": args.taxa, "sites": args.sites, "nni_moves": len(view_candidates),
             "full_seconds": full_seconds, "views_seconds": views_seconds,
             "speedup": full_seconds / views_seconds if views_seconds else "inf",
             "scores_equal": True, "seed": args.seed
