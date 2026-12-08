@@ -95,12 +95,24 @@ class DirectionalViews:
             total += best * pattern.weight
         return total
 
+    def _current_parent(self, x: Node, u: Node, v: Node) -> Node:
+        """Return the endpoint of edge (u, v) that x is attached to in the current tree."""
+        return u if x in self.tree.adjacency[u] else v
+
     def nni_score(self, u: Node, v: Node, a: Node, b: Node, c: Node, d: Node) -> float:
-        """Score a topology with (a,b) attached to u and (c,d) attached to v."""
+        """Score a topology with (a,b) attached to u and (c,d) attached to v.
+
+        The NNI has not been applied yet, so one subtree of each pair still hangs
+        on the other endpoint of the central edge. Each subtree view must be
+        blocked at its *current* neighbour, otherwise the recursion runs through
+        the whole tree and the score (and the cache) is wrong.
+        """
         total = 0.0
         for i, pattern in enumerate(self.patterns):
-            va, vb = self.view(a, u, i), self.view(b, u, i)
-            vc, vd = self.view(c, v, i), self.view(d, v, i)
+            va = self.view(a, self._current_parent(a, u, v), i)
+            vb = self.view(b, self._current_parent(b, u, v), i)
+            vc = self.view(c, self._current_parent(c, u, v), i)
+            vd = self.view(d, self._current_parent(d, u, v), i)
             ua = [min(float(self.cost[sx][sa]) + va[j]
                       for j, sa in enumerate(self.states)) for sx in self.states]
             ub = [min(float(self.cost[sx][sb]) + vb[j]
