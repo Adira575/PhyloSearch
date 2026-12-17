@@ -66,17 +66,29 @@ path-local invalidation policy implemented by FastNNIProvider.
 
 - Hill climbing: enumerate the current NNI neighbourhood and accept an improving
   move; by default the best improvement is selected, or use first-improvement.
-- Simulated annealing: select a random NNI candidate and accept it if it improves
-  the score, otherwise with probability exp(-delta/T). Temperature is multiplied
-  by the cooling rate after each step.
-- Great deluge: select a random NNI candidate and accept it if its score is no
-  greater than the current water level; the level is lowered by the rain rate.
+- Simulated annealing: draw one NNI move uniformly at random (random internal
+  edge, one of its two swaps), score only that move from four cached views and
+  apply it if delta <= 0, otherwise with probability exp(-delta/T). The tree is
+  changed only on acceptance; nothing is copied. T is multiplied by the cooling
+  rate after each step. By default both are calibrated on the start tree from
+  a sample of random moves: T0 accepts the mean worsening with probability 0.2,
+  and the cooling rate brings T down so that at the end of the budget the
+  smallest sampled worsening is accepted with probability 0.001.
+- Great deluge: draw and score one random NNI move in the same way and apply
+  it if its score is <= the water level. The level starts at the start score
+  plus the mean sampled worsening and is lowered after every step by
+  (level - best) / remaining evaluations, i.e. steadily down to the best score
+  found, which it reaches at the end of the budget. A fixed rain rate (absolute
+  decrease per step) can be given instead.
+- Both keep the best tree seen; it is copied lazily, only when the search
+  leaves it by an accepted move that is not an improvement.
 
 Each mode has a maximum evaluated-move budget and seeded random generator.
 Random restarts use independently derived seeds; the best tree across restarts
-is returned. Evaluation counts include all candidate moves scored in a complete
-neighbourhood scan, so the final count can exceed the requested budget by one
-neighbourhood.
+is returned. One evaluation is one scored NNI move. Hill climbing scores a
+complete neighbourhood per step, so its count can exceed the requested budget
+by one neighbourhood; annealing and deluge stop exactly at the budget (the
+calibration sample is included in the count).
 
 ## 7. Exhaustive validation
 

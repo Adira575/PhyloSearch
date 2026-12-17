@@ -44,8 +44,8 @@ def moves_for_edge(tree: Tree, u: Node, v: Node) -> tuple[NNIMove, NNIMove]:
     )
 
 
-def apply_move(tree: Tree, move: NNIMove) -> None:
-    """Apply an NNI move in place."""
+def apply_move(tree: Tree, move: NNIMove, *, validate: bool = True) -> None:
+    """Apply an NNI move in place (``validate=False`` skips the O(n) tree check)."""
     u, v, a, c = move.left, move.right, move.left_subtree, move.right_subtree
     if v not in tree.adjacency.get(u, set()) or a not in tree.adjacency[u] or c not in tree.adjacency[v]:
         raise ValueError("NNI move is not valid for this tree.")
@@ -53,17 +53,49 @@ def apply_move(tree: Tree, move: NNIMove) -> None:
     tree.remove_edge(v, c)
     tree.add_edge(u, c)
     tree.add_edge(v, a)
-    tree.validate()
+    if validate:
+        tree.validate()
 
 
-def undo_move(tree: Tree, move: NNIMove) -> None:
+def undo_move(tree: Tree, move: NNIMove, *, validate: bool = True) -> None:
     """Undo a previously applied NNI move in place."""
     u, v, a, c = move.left, move.right, move.left_subtree, move.right_subtree
     tree.remove_edge(u, c)
     tree.remove_edge(v, a)
     tree.add_edge(u, a)
     tree.add_edge(v, c)
-    tree.validate()
+    if validate:
+        tree.validate()
+
+
+def internal_nodes(tree: Tree) -> list[Node]:
+    """Degree-three nodes in stable order. NNI moves never change this set."""
+    return sorted((node for node, nbrs in tree.adjacency.items() if len(nbrs) == 3), key=str)
+
+
+def random_move(tree: Tree, rng, nodes: list[Node] | None = None) -> NNIMove | None:
+    """Draw one NNI move uniformly from the 2(n-3) moves of ``tree`` in O(1).
+
+    An internal edge is drawn by picking a random internal node and a random
+    neighbour, retrying while the neighbour is a leaf; every internal edge is
+    then equally likely (each can be reached from both endpoints). One of the
+    two alternative arrangements is chosen with probability 1/2. ``nodes``
+    should be ``internal_nodes(tree)`` (computed once by the caller).
+    Returns None for trees without an internal edge (fewer than four leaves).
+    """
+    if nodes is None:
+        nodes = internal_nodes(tree)
+    if len(nodes) < 2:
+        return None
+    adjacency = tree.adjacency
+    while True:
+        u = nodes[rng.randrange(len(nodes))]
+        v = sorted(adjacency[u], key=str)[rng.randrange(3)]
+        if len(adjacency[v]) == 3:
+            break
+    left = sorted((x for x in adjacency[u] if x != v), key=str)
+    right = sorted((x for x in adjacency[v] if x != u), key=str)
+    return NNIMove(u, v, left[0], right[rng.randrange(2)])
 
 
 def nni_neighbours(tree: Tree) -> Iterator[tuple[NNIMove, Tree]]:

@@ -28,9 +28,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", default="-", help="Newick output path (default: stdout)")
     parser.add_argument("--first-improvement", action="store_true",
                         help="Hill climbing: accept the first improving NNI")
-    parser.add_argument("--temperature", type=float, default=5.0)
-    parser.add_argument("--cooling-rate", type=float, default=0.995)
-    parser.add_argument("--rain-rate", type=float, default=0.01)
+    parser.add_argument("--temperature", type=float, default=None,
+                        help="Annealing start temperature (default: calibrated on the start tree)")
+    parser.add_argument("--cooling-rate", type=float, default=None,
+                        help="Annealing factor per evaluation (default: cool to near zero "
+                             "over --max-evaluations)")
+    parser.add_argument("--water-level", type=float, default=None,
+                        help="Great-deluge start level (default: start score + mean worsening)")
+    parser.add_argument("--rain-rate", type=float, default=None,
+                        help="Great-deluge fixed level decrease per evaluation (default: lower "
+                             "the level steadily to the best score by the end of the budget)")
     parser.add_argument("--no-views", action="store_true",
                         help="Use full Sankoff scoring for each NNI (baseline/debug mode)")
     return parser
@@ -49,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.mode == "annealing":
         kwargs.update(initial_temperature=args.temperature, cooling_rate=args.cooling_rate)
     else:
-        kwargs["rain_rate"] = args.rain_rate
+        kwargs.update(water_level=args.water_level, rain_rate=args.rain_rate)
     result = search_with_restarts(
         alignment, mode=args.mode, restarts=args.restarts,
         max_evaluations=args.max_evaluations, seed=args.seed,

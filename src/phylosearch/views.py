@@ -14,7 +14,7 @@ from collections.abc import Mapping
 import numpy as np
 
 from .alignment import Alignment
-from .nni import NNIMove, apply_move, internal_edges, moves_for_edge
+from .nni import NNIMove, apply_move, internal_edges, internal_nodes, moves_for_edge, random_move
 from .parsimony import DNA_COST, cached_pattern_matrix, cost_array, edge_message
 from .patterns import PatternMatrix
 from .tree import Node, Tree
@@ -144,6 +144,43 @@ class FastNNIProvider:
         self.cost_matrix = cost_matrix
         self.views = DirectionalViews(tree, alignment, cost_matrix)
         self.candidate_moves: dict[int, NNIMove] = {}
+        self._internal_nodes: list[Node] | None = None
+
+    # Single-move interface (simulated annealing, great deluge): propose one
+    # random move, score it from four cached messages, change the tree only
+    # when the move is accepted. No tree copies, no full rescoring.
+
+    def reset(self, tree: Tree) -> None:
+        """Work on ``tree`` (in place) from now on; drops all cached messages."""
+        self.tree = tree
+        self.views.tree = tree
+        self.views.invalidate()
+        self.candidate_moves = {}
+        self._internal_nodes = None
+
+    def score(self) -> float:
+        """Parsimony score of the current tree."""
+        return self.views.score()
+
+    def random_move(self, rng) -> NNIMove | None:
+        """A uniformly random NNI move of the current tree (None if there is none)."""
+        if self._internal_nodes is None:
+            self._internal_nodes = internal_nodes(self.tree)
+        return random_move(self.tree, rng, self._internal_nodes)
+
+    def score_move(self, move: NNIMove) -> float:
+        """Score of the current tree after ``move``, without applying it."""
+        u, v, a, c = move.left, move.right, move.left_subtree, move.right_subtree
+        adjacency = self.tree.adjacency
+        b = next(x for x in adjacency[u] if x != v and x != a)
+        d = next(x for x in adjacency[v] if x != u and x != c)
+        # After the swap: b and c hang on u, a and d hang on v.
+        return self.views.nni_score(u, v, b, c, a, d)
+
+    def apply(self, move: NNIMove) -> None:
+        """Apply ``move`` to the current tree in place and update the cache."""
+        apply_move(self.tree, move, validate=False)
+        self.views.invalidate_after_nni(move)
 
     def __call__(self, tree: Tree) -> list[tuple[Tree, float]]:
         if tree is not self.tree:

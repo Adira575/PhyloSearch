@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .alignment import Alignment
-from .nni import nni_neighbours
+from .nni import NNIMove, apply_move, internal_nodes, nni_neighbours, random_move, undo_move
 from .parsimony import DNA_COST, sankoff_score
 from .tree import Tree
 from .views import FastNNIProvider
@@ -65,65 +65,203 @@ def hill_climbing(initial_tree: Tree, score: ScoreFunction, *, max_evaluations: 
                         time.perf_counter() - start, history)
 
 
+class _FullScoreMoves:
+    """Single-move interface for the baseline without views: score a move by
+    applying it in place, rescoring the whole tree and undoing it."""
+
+    def __init__(self, tree: Tree, score: ScoreFunction):
+        self.tree, self._score = tree, score
+        self._nodes = internal_nodes(tree)
+
+    def score(self) -> float:
+        return self._score(self.tree)
+
+    def random_move(self, rng: random.Random) -> NNIMove | None:
+        return random_move(self.tree, rng, self._nodes)
+
+    def score_move(self, move: NNIMove) -> float:
+        apply_move(self.tree, move, validate=False)
+        try:
+            return self._score(self.tree)
+        finally:
+            undo_move(self.tree, move, validate=False)
+
+    def apply(self, move: NNIMove) -> None:
+        apply_move(self.tree, move, validate=False)
+
+
+def _single_move_state(initial_tree: Tree, score: ScoreFunction,
+                       fast_provider: FastNNIProvider | None):
+    """Return the object that proposes/scores/applies moves on a private copy
+    of ``initial_tree``, and the score of that tree."""
+    tree = initial_tree.copy()
+    if isinstance(fast_provider, FastNNIProvider):
+        fast_provider.reset(tree)
+        moves = fast_provider
+    else:
+        moves = _FullScoreMoves(tree, score)
+    return moves, moves.score()
+
+
+def _sample_worsening(moves, current_score: float, rng: random.Random,
+                      samples: int) -> tuple[list[float], int]:
+    """Score ``samples`` random moves of the start tree (none is applied) and
+    return the positive score differences and the number of evaluations."""
+    deltas, evaluations = [], 0
+    for _ in range(samples):
+        move = moves.random_move(rng)
+        if move is None:
+            break
+        evaluations += 1
+        delta = moves.score_move(move) - current_score
+        if delta > 0:
+            deltas.append(delta)
+    return deltas, evaluations
+
+
+def _calibration_samples(max_evaluations: int) -> int:
+    return min(200, max(1, max_evaluations // 20))
+
+
+class _BestTracker:
+    """Keeps the best tree seen. The current tree is copied lazily, only when
+    the search is about to move away from it, so long downhill runs cost no
+    copies (each new best would otherwise be an O(n) copy)."""
+
+    def __init__(self, tree: Tree, score: float, start: float):
+        self.tree, self.score, self.start = tree, score, start
+        self.current_is_best = True
+        self.best_tree: Tree | None = None
+        self.history = [(time.perf_counter() - start, 0, score)]
+
+    def before_move(self, new_score: float) -> None:
+        """Call before an accepted move is applied to the current tree."""
+        if self.current_is_best and new_score >= self.score:
+            self.best_tree = self.tree.copy()
+            self.current_is_best = False
+
+    def after_move(self, new_score: float, evaluations: int) -> None:
+        if new_score < self.score:
+            self.score = new_score
+            self.current_is_best = True
+            self.history.append((time.perf_counter() - self.start, evaluations, new_score))
+
+    def result(self) -> Tree:
+        return self.tree.copy() if self.current_is_best else self.best_tree
+
+
 def simulated_annealing(initial_tree: Tree, score: ScoreFunction, *,
-                        max_evaluations: int = 10000, initial_temperature: float = 5.0,
-                        cooling_rate: float = 0.995, seed: int | None = None,
-                        fast_provider: NeighbourProvider | None = None) -> SearchResult:
-    if initial_temperature <= 0 or not 0 < cooling_rate < 1:
-        raise ValueError("Temperature must be positive and cooling_rate must be in (0, 1).")
+                        max_evaluations: int = 10000,
+                        initial_temperature: float | None = None,
+                        cooling_rate: float | None = None,
+                        initial_acceptance: float = 0.2,
+                        final_acceptance: float = 0.001,
+                        seed: int | None = None,
+                        fast_provider: FastNNIProvider | None = None) -> SearchResult:
+    """Simulated annealing over single random NNI moves.
+
+    Each step draws one random NNI move, scores only that move and applies it
+    if delta <= 0, or with probability exp(-delta / T) if it is worse. One step
+    is one evaluation. T is multiplied by ``cooling_rate`` after every step.
+
+    Defaults (``None``) are calibrated on the start tree from a sample of random
+    moves (counted as evaluations): T0 is set so that the mean worsening is
+    accepted with probability ``initial_acceptance``; the cooling rate is set so
+    that at the end of the budget the smallest sampled worsening is accepted
+    with probability ``final_acceptance``. This makes the schedule independent
+    of the score scale (number of sites, cost matrix).
+    """
+    if initial_temperature is not None and initial_temperature <= 0:
+        raise ValueError("initial_temperature must be positive.")
+    if cooling_rate is not None and not 0 < cooling_rate <= 1:
+        raise ValueError("cooling_rate must be in (0, 1].")
+    if not 0 < final_acceptance < initial_acceptance < 1:
+        raise ValueError("Need 0 < final_acceptance < initial_acceptance < 1.")
     start = time.perf_counter()
     rng = random.Random(seed)
-    current, current_score = initial_tree.copy(), score(initial_tree)
-    best, best_score = current.copy(), current_score
-    temperature = initial_temperature
+    moves, current_score = _single_move_state(initial_tree, score, fast_provider)
+    best = _BestTracker(moves.tree, current_score, start)
     evaluations = accepted = 0
-    history = [(time.perf_counter() - start, 0, best_score)]
+    if initial_temperature is None or cooling_rate is None:
+        deltas, evaluations = _sample_worsening(
+            moves, current_score, rng, _calibration_samples(max_evaluations))
+        mean_delta = sum(deltas) / len(deltas) if deltas else 1.0
+        min_delta = min(deltas) if deltas else 1.0
+        if initial_temperature is None:
+            initial_temperature = mean_delta / math.log(1 / initial_acceptance)
+        if cooling_rate is None:
+            final_temperature = min(min_delta / math.log(1 / final_acceptance),
+                                    initial_temperature)
+            steps = max(1, max_evaluations - evaluations)
+            cooling_rate = (final_temperature / initial_temperature) ** (1 / steps)
+    temperature = initial_temperature
     while evaluations < max_evaluations:
-        candidates = _candidate_list(current, score, fast_provider)
-        if not candidates:
+        move = moves.random_move(rng)
+        if move is None:
             break
-        evaluations += len(candidates)
-        candidate, candidate_score = rng.choice(candidates)
+        candidate_score = moves.score_move(move)
+        evaluations += 1
         delta = candidate_score - current_score
-        if delta <= 0 or rng.random() < math.exp(-delta / max(temperature, 1e-12)):
-            current, current_score = candidate, candidate_score
+        if delta <= 0 or rng.random() < math.exp(-delta / max(temperature, 1e-300)):
+            best.before_move(candidate_score)
+            moves.apply(move)
+            current_score = candidate_score
             accepted += 1
-            if current_score < best_score:
-                best, best_score = current.copy(), current_score
-                history.append((time.perf_counter() - start, evaluations, best_score))
+            best.after_move(current_score, evaluations)
         temperature *= cooling_rate
-    return SearchResult(best, best_score, evaluations, accepted,
-                        time.perf_counter() - start, history)
+    return SearchResult(best.result(), best.score, evaluations, accepted,
+                        time.perf_counter() - start, best.history)
 
 
 def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
                  max_evaluations: int = 10000, water_level: float | None = None,
-                 rain_rate: float = 0.01, seed: int | None = None,
-                 fast_provider: NeighbourProvider | None = None) -> SearchResult:
-    if rain_rate < 0:
+                 rain_rate: float | None = None, seed: int | None = None,
+                 fast_provider: FastNNIProvider | None = None) -> SearchResult:
+    """Great deluge over single random NNI moves.
+
+    Each step draws one random NNI move, scores only that move and applies it
+    if its score is <= the water level. One step is one evaluation; after
+    every step the level is lowered.
+
+    ``water_level`` (initial level) defaults to the start score plus the mean
+    worsening of a sample of random moves (counted as evaluations).
+    ``rain_rate`` is a fixed decrease per evaluation if given. By default the
+    level is lowered by (level - best) / remaining evaluations, i.e. steadily
+    towards the best score found, which it reaches with the last evaluation.
+    This adapts to the score scale and to how much the search has improved.
+    """
+    if rain_rate is not None and rain_rate < 0:
         raise ValueError("rain_rate must be non-negative.")
     start = time.perf_counter()
     rng = random.Random(seed)
-    current, current_score = initial_tree.copy(), score(initial_tree)
-    best, best_score = current.copy(), current_score
-    level = float(water_level) if water_level is not None else current_score + max(1.0, current_score * 0.1)
+    moves, current_score = _single_move_state(initial_tree, score, fast_provider)
+    best = _BestTracker(moves.tree, current_score, start)
     evaluations = accepted = 0
-    history = [(time.perf_counter() - start, 0, best_score)]
+    if water_level is None:
+        deltas, evaluations = _sample_worsening(
+            moves, current_score, rng, _calibration_samples(max_evaluations))
+        water_level = current_score + (sum(deltas) / len(deltas) if deltas else 1.0)
+    level = float(water_level)
     while evaluations < max_evaluations:
-        candidates = _candidate_list(current, score, fast_provider)
-        if not candidates:
+        move = moves.random_move(rng)
+        if move is None:
             break
-        evaluations += len(candidates)
-        candidate, candidate_score = rng.choice(candidates)
+        candidate_score = moves.score_move(move)
+        evaluations += 1
         if candidate_score <= level:
-            current, current_score = candidate, candidate_score
+            best.before_move(candidate_score)
+            moves.apply(move)
+            current_score = candidate_score
             accepted += 1
-            if current_score < best_score:
-                best, best_score = current.copy(), current_score
-                history.append((time.perf_counter() - start, evaluations, best_score))
-        level -= rain_rate
-    return SearchResult(best, best_score, evaluations, accepted,
-                        time.perf_counter() - start, history)
+            best.after_move(current_score, evaluations)
+        if rain_rate is not None:
+            level -= rain_rate
+        else:
+            remaining = max_evaluations - evaluations
+            if remaining > 0 and level > best.score:
+                level -= (level - best.score) / remaining
+    return SearchResult(best.result(), best.score, evaluations, accepted,
+                        time.perf_counter() - start, best.history)
 
 
 def search_with_restarts(alignment: Alignment, *, mode: str = "hill",
