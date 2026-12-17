@@ -73,6 +73,24 @@ def internal_nodes(tree: Tree) -> list[Node]:
     return sorted((node for node, nbrs in tree.adjacency.items() if len(nbrs) == 3), key=str)
 
 
+def all_moves(tree: Tree, nodes: list[Node] | None = None) -> list[NNIMove]:
+    """All 2(n-3) NNI moves of ``tree`` without copying it, in the same order
+    as ``internal_edges``/``moves_for_edge``. ``nodes`` should be
+    ``internal_nodes(tree)`` (computed once by the caller)."""
+    if nodes is None:
+        nodes = internal_nodes(tree)
+    adjacency, moves = tree.adjacency, []
+    for u in nodes:
+        for v in sorted(adjacency[u], key=str):
+            if len(adjacency[v]) != 3 or not str(u) < str(v):
+                continue
+            left = sorted((x for x in adjacency[u] if x != v), key=str)
+            right = sorted((x for x in adjacency[v] if x != u), key=str)
+            moves.append(NNIMove(u, v, left[0], right[0]))
+            moves.append(NNIMove(u, v, left[0], right[1]))
+    return moves
+
+
 def random_move(tree: Tree, rng, nodes: list[Node] | None = None) -> NNIMove | None:
     """Draw one NNI move uniformly from the 2(n-3) moves of ``tree`` in O(1).
 

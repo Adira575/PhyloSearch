@@ -9,13 +9,12 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .alignment import Alignment
-from .nni import NNIMove, apply_move, internal_nodes, nni_neighbours, random_move, undo_move
+from .nni import NNIMove, all_moves, apply_move, internal_nodes, random_move, undo_move
 from .parsimony import DNA_COST, sankoff_score
 from .tree import Tree
 from .views import FastNNIProvider
 
 ScoreFunction = Callable[[Tree], float]
-NeighbourProvider = Callable[[Tree], list[tuple[Tree, float]]]
 
 
 @dataclass
@@ -28,45 +27,48 @@ class SearchResult:
     history: list[tuple[float, int, float]]
 
 
-def _candidate_list(tree: Tree, score: ScoreFunction,
-                    fast_provider: NeighbourProvider | None):
-    if fast_provider is not None:
-        return fast_provider(tree)
-    return [(candidate, score(candidate)) for _, candidate in nni_neighbours(tree)]
-
-
 def hill_climbing(initial_tree: Tree, score: ScoreFunction, *, max_evaluations: int = 10000,
                   first_improvement: bool = False, seed: int | None = None,
-                  fast_provider: NeighbourProvider | None = None) -> SearchResult:
+                  fast_provider: FastNNIProvider | None = None) -> SearchResult:
+    """Hill climbing over the NNI neighbourhood.
+
+    Each step scores the moves of the current tree in random order without
+    applying them and applies the best improving move (ties broken at random)
+    or, with ``first_improvement``, the first improving one, which ends the
+    scan early. The tree is changed in place; nothing is copied. Stops at a
+    local optimum or when ``max_evaluations`` moves have been scored (the last
+    scan can then be cut short; the best improvement found so far is taken).
+    """
     start = time.perf_counter()
     rng = random.Random(seed)
-    current, current_score = initial_tree.copy(), score(initial_tree)
-    best, best_score = current.copy(), current_score
+    moves, current_score = _single_move_state(initial_tree, score, fast_provider)
     evaluations = accepted = 0
-    history = [(time.perf_counter() - start, 0, best_score)]
+    history = [(time.perf_counter() - start, 0, current_score)]
     while evaluations < max_evaluations:
-        candidates = _candidate_list(current, score, fast_provider)
-        evaluations += len(candidates)
+        candidates = moves.all_moves()
         rng.shuffle(candidates)
         chosen, chosen_score = None, current_score
-        for candidate, candidate_score in candidates:
+        for move in candidates:
+            if evaluations >= max_evaluations:
+                break
+            candidate_score = moves.score_move(move)
+            evaluations += 1
             if candidate_score < chosen_score:
-                chosen, chosen_score = candidate, candidate_score
+                chosen, chosen_score = move, candidate_score
                 if first_improvement:
                     break
         if chosen is None:
             break
-        current, current_score = chosen, chosen_score
+        moves.apply(chosen)
+        current_score = chosen_score
         accepted += 1
-        if current_score < best_score:
-            best, best_score = current.copy(), current_score
-        history.append((time.perf_counter() - start, evaluations, best_score))
-    return SearchResult(best, best_score, evaluations, accepted,
+        history.append((time.perf_counter() - start, evaluations, current_score))
+    return SearchResult(moves.tree.copy(), current_score, evaluations, accepted,
                         time.perf_counter() - start, history)
 
 
 class _FullScoreMoves:
-    """Single-move interface for the baseline without views: score a move by
+    """Move interface for the baseline without views: score a move by
     applying it in place, rescoring the whole tree and undoing it."""
 
     def __init__(self, tree: Tree, score: ScoreFunction):
@@ -75,6 +77,9 @@ class _FullScoreMoves:
 
     def score(self) -> float:
         return self._score(self.tree)
+
+    def all_moves(self) -> list[NNIMove]:
+        return all_moves(self.tree, self._nodes)
 
     def random_move(self, rng: random.Random) -> NNIMove | None:
         return random_move(self.tree, rng, self._nodes)

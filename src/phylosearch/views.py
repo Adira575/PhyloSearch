@@ -14,7 +14,15 @@ from collections.abc import Mapping
 import numpy as np
 
 from .alignment import Alignment
-from .nni import NNIMove, apply_move, internal_edges, internal_nodes, moves_for_edge, random_move
+from .nni import (
+    NNIMove,
+    all_moves,
+    apply_move,
+    internal_edges,
+    internal_nodes,
+    moves_for_edge,
+    random_move,
+)
 from .parsimony import DNA_COST, cached_pattern_matrix, cost_array, edge_message
 from .patterns import PatternMatrix
 from .tree import Node, Tree
@@ -135,7 +143,12 @@ class DirectionalViews:
 
 
 class FastNNIProvider:
-    """Stateful fast NNI evaluator that reuses unaffected directional views."""
+    """Stateful fast NNI evaluator that reuses unaffected directional views.
+
+    The searches use the move interface (``all_moves``/``random_move``,
+    ``score_move``, ``apply``). Calling the provider with a tree returns
+    (candidate tree, score) pairs with one copied tree per neighbour; that
+    is kept for enumeration and for the views-vs-full comparison only."""
 
     def __init__(self, tree: Tree, alignment: Alignment,
                  cost_matrix: Mapping[str, Mapping[str, float]] = DNA_COST):
@@ -146,9 +159,9 @@ class FastNNIProvider:
         self.candidate_moves: dict[int, NNIMove] = {}
         self._internal_nodes: list[Node] | None = None
 
-    # Single-move interface (simulated annealing, great deluge): propose one
-    # random move, score it from four cached messages, change the tree only
-    # when the move is accepted. No tree copies, no full rescoring.
+    # Move interface used by all three search modes: score moves from four
+    # cached messages without applying them, change the tree in place only for
+    # an accepted move. No tree copies, no full rescoring.
 
     def reset(self, tree: Tree) -> None:
         """Work on ``tree`` (in place) from now on; drops all cached messages."""
@@ -167,6 +180,12 @@ class FastNNIProvider:
         if self._internal_nodes is None:
             self._internal_nodes = internal_nodes(self.tree)
         return random_move(self.tree, rng, self._internal_nodes)
+
+    def all_moves(self) -> list[NNIMove]:
+        """All 2(n-3) NNI moves of the current tree."""
+        if self._internal_nodes is None:
+            self._internal_nodes = internal_nodes(self.tree)
+        return all_moves(self.tree, self._internal_nodes)
 
     def score_move(self, move: NNIMove) -> float:
         """Score of the current tree after ``move``, without applying it."""

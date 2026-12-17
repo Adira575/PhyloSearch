@@ -64,8 +64,11 @@ path-local invalidation policy implemented by FastNNIProvider.
 
 ## 6. Search modes
 
-- Hill climbing: enumerate the current NNI neighbourhood and accept an improving
-  move; by default the best improvement is selected, or use first-improvement.
+- Hill climbing: score the moves of the current NNI neighbourhood in random
+  order from the cached views, without applying or copying them, and apply the
+  best improving move (ties broken at random) in place; with first-improvement
+  the first improving move is applied and the scan stops there. Ends at a local
+  optimum, where a full scan finds no improvement.
 - Simulated annealing: draw one NNI move uniformly at random (random internal
   edge, one of its two swaps), score only that move from four cached views and
   apply it if delta <= 0, otherwise with probability exp(-delta/T). The tree is
@@ -85,10 +88,9 @@ path-local invalidation policy implemented by FastNNIProvider.
 
 Each mode has a maximum evaluated-move budget and seeded random generator.
 Random restarts use independently derived seeds; the best tree across restarts
-is returned. One evaluation is one scored NNI move. Hill climbing scores a
-complete neighbourhood per step, so its count can exceed the requested budget
-by one neighbourhood; annealing and deluge stop exactly at the budget (the
-calibration sample is included in the count).
+is returned. One evaluation is one scored NNI move, and every mode stops
+exactly at the budget (for hill climbing the last scan is then cut short; for
+annealing and deluge the calibration sample is included in the count).
 
 ## 7. Exhaustive validation
 
