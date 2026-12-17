@@ -37,8 +37,9 @@ phylosearch examples/five_taxa.fasta --mode hill --start stepwise \
 ```
 
 Try `--mode annealing` or `--mode great-deluge`. Use `--format phylip`
-for sequential PHYLIP input, `--cost-matrix examples/dna_cost_matrix.json`
-for an explicit symmetric state-cost matrix, and `--no-views` to benchmark
+for sequential PHYLIP input, `--cost-matrix examples/ts_tv_cost_matrix.json`
+for an explicit symmetric state-cost matrix (here: transitions cost 1,
+transversions cost 2), and `--no-views` to benchmark
 full Sankoff rescoring against directional views.
 
 Parsimony bootstrap is available as a separate command:
@@ -82,15 +83,16 @@ memory, score, RF distance and NNI evaluations. Do not report unrun numbers.
 ## Important scope notes
 
 - PHYLIP support is sequential (one line per taxon), not interleaved.
-- The bootstrap extension is implemented; the five-member team should confirm
-  that it is the extension they want to present to the tutor.
-- External competitor runs, real-data acquisition, final measured results,
-  weekly meeting log, five-member contribution records and final submission
-  materials still require the team's participation and execution.
+- The bootstrap extension is implemented; it still has to be confirmed with
+  the tutor as the group's extension.
+- External competitor runs, real-data acquisition and final measured results
+  are still open.
+
+## Team
+
+Two-person group: Adira575 and FlxLfr. Contributions and meetings are recorded
+in [docs/MEETING_LOG.md](docs/MEETING_LOG.md).
 
 See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md),
-[docs/ALGORITHMS.md](docs/ALGORITHMS.md),
-[docs/REPORT_TEMPLATE.md](docs/REPORT_TEMPLATE.md),
-[docs/PRESENTATION_OUTLINE.md](docs/PRESENTATION_OUTLINE.md),
-[docs/MEETING_LOG_TEMPLATE.md](docs/MEETING_LOG_TEMPLATE.md) and
+[docs/ALGORITHMS.md](docs/ALGORITHMS.md) and
 [benchmarks/README.md](benchmarks/README.md).

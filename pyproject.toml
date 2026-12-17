@@ -17,7 +17,7 @@ phylosearch = "phylosearch.cli:main"
 phylosearch-bootstrap = "phylosearch.bootstrap_cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4", "ruff>=0.4", "matplotlib>=3.7", "psutil>=5.9"]
+dev = ["pytest>=7.4", "matplotlib>=3.7"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -25,7 +25,3 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-
-[tool.ruff]
-line-length = 100
-target-version = "py310"

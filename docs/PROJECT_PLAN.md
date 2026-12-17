@@ -26,7 +26,7 @@ machine and complete the study and hand-in.
 ## Group extension
 
 - [x] Parsimony bootstrap implemented as an optional extension
-- [ ] Confirm with all five group members and tutor that bootstrap is the chosen extension
+- [ ] Confirm with the tutor that bootstrap is the chosen extension
 - [ ] Benchmark bootstrap support and runtime, and describe its limitations
 
 ## Experimental study
@@ -42,7 +42,19 @@ machine and complete the study and hand-in.
 
 ## Submission materials
 
-- [ ] Weekly meeting log and five-member contribution statement
+- [ ] Weekly meeting log and contribution statement (docs/MEETING_LOG.md)
 - [ ] 20-minute presentation (27 Jan 2027)
 - [ ] Approximately five-page report using the Ilias template (due 7 Feb 2027)
 - [ ] Final code, tests, scripts, data provenance/instructions, slides and report handed in
+
+## Presentation: questions to prepare for
+
+- Derive the Sankoff recurrence and explain the leaf initialization.
+- Why is Fitch the unit-cost special case?
+- Why does an unrooted binary n-taxon tree have 2(n-3) NNI neighbours?
+- Explain why the four directional views are sufficient for local NNI scoring.
+- How are cache entries classified as affected after a move?
+- Compare hill climbing, simulated annealing and great deluge.
+- What is the distinction between RF distance to a simulated true tree and
+  RF distance to a competitor's inferred tree?
+- What did the team verify or change in AI-assisted code?
