@@ -6,7 +6,8 @@ drawn from an exponential distribution, sequences evolved under Jukes-Cantor
 Uses NumPy only, so no Seq-Gen installation is needed. All randomness comes
 from one seed, so re-running with the same arguments gives identical files.
 
-Output directory (default benchmarks/data/sim_t<taxa>_s<sites>_seed<seed>/):
+Output directory (default benchmarks/data/sim_t<taxa>_s<sites>_bl<mean branch>_seed<seed>/,
+e.g. sim_t20_s2500_bl0p05_seed1):
   alignment.phy   sequential PHYLIP (PhyloSearch, MPBoot, IQ-TREE)
   alignment.fasta FASTA (PhyloSearch, MPBoot, IQ-TREE)
   alignment.tnt   TNT xread matrix (TNT: `proc alignment.tnt;`)
@@ -134,8 +135,10 @@ def main() -> None:
     site_rates = rates[rng.integers(args.categories, size=args.sites)]
     matrix = evolve(edges, lengths, args.taxa, args.sites, site_rates, rng)
 
+    # Decimal point written as "p" (0.05 -> 0p05) to keep folder names portable.
+    branch_tag = f"{args.mean_branch:g}".replace(".", "p")
     outdir = Path(args.outdir or Path(__file__).parent / "data" /
-                  f"sim_t{args.taxa}_s{args.sites}_seed{args.seed}")
+                  f"sim_t{args.taxa}_s{args.sites}_bl{branch_tag}_seed{args.seed}")
     outdir.mkdir(parents=True, exist_ok=True)
     rows = ["".join(STATES[row]) for row in matrix]
     width = max(10, max(len(t) for t in taxa) + 1)
