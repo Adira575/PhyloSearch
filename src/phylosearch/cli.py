@@ -34,10 +34,15 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Annealing factor per evaluation (default: cool to near zero "
                              "over --max-evaluations)")
     parser.add_argument("--water-level", type=float, default=None,
-                        help="Great-deluge start level (default: start score + mean worsening)")
+                        help="Great-deluge start level (default: start score + smallest "
+                             "sampled worsening)")
     parser.add_argument("--rain-rate", type=float, default=None,
                         help="Great-deluge fixed level decrease per evaluation (default: lower "
                              "the level steadily to the best score by the end of the budget)")
+    parser.add_argument("--finish-fraction", type=float, default=0.7,
+                        help="Great deluge: fraction of the budget after which the level "
+                             "has reached the best score; the rest is a greedy phase "
+                             "(default: 0.7; ignored with --rain-rate)")
     parser.add_argument("--no-views", action="store_true",
                         help="Use full Sankoff scoring for each NNI (baseline/debug mode)")
     return parser
@@ -56,7 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.mode == "annealing":
         kwargs.update(initial_temperature=args.temperature, cooling_rate=args.cooling_rate)
     else:
-        kwargs.update(water_level=args.water_level, rain_rate=args.rain_rate)
+        kwargs.update(water_level=args.water_level, rain_rate=args.rain_rate,
+                      finish_fraction=args.finish_fraction)
     result = search_with_restarts(
         alignment, mode=args.mode, restarts=args.restarts,
         max_evaluations=args.max_evaluations, seed=args.seed,

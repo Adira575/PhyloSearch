@@ -79,10 +79,16 @@ path-local invalidation policy implemented by FastNNIProvider.
   smallest sampled worsening is accepted with probability 0.001.
 - Great deluge: draw and score one random NNI move in the same way and apply
   it if its score is <= the water level. The level starts at the start score
-  plus the mean sampled worsening and is lowered after every step by
-  (level - best) / remaining evaluations, i.e. steadily down to the best score
-  found, which it reaches at the end of the budget. A fixed rain rate (absolute
-  decrease per step) can be given instead.
+  plus the smallest sampled worsening and is lowered after every step by
+  (level - best) / evaluations left until 70 % of the budget, i.e. steadily
+  down to the best score found, which it reaches at 70 % of the budget
+  (`finish_fraction`). For the remaining 30 % the level equals the best score:
+  a greedy phase that accepts only moves not worse than the best tree. A fixed
+  rain rate (absolute decrease per step) can be given instead. The earlier
+  default (mean worsening, level reaching the best score only at the very end)
+  accepted almost every move at first and left too little budget for the
+  descent; on the 50/100-taxon benchmark sets it was clearly worse than
+  annealing, the new default is nearly level with it.
 - Both keep the best tree seen; it is copied lazily, only when the search
   leaves it by an accepted move that is not an improvement.
 

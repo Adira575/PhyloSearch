@@ -115,6 +115,27 @@ def test_deluge_fixed_rain_rate_and_level():
     assert result.accepted_moves == 0 and result.score == score(start)
 
 
+def test_deluge_greedy_phase_accepts_no_worsening():
+    alignment = simulated(10, 80, seed=7)
+    score = lambda t: sankoff_score(t, alignment)
+    start = stepwise_addition(alignment, seed=7)
+    # finish_fraction tiny: after the first evaluation the level equals the best
+    # score, so the walk never gets worse than the best tree found so far.
+    result = great_deluge(start, score, max_evaluations=300, seed=4, finish_fraction=0.001,
+                          fast_provider=FastNNIProvider(start.copy(), alignment))
+    assert result.score <= score(start)
+    assert result.score == score(result.tree)
+
+
+@pytest.mark.parametrize("fraction", [0.0, -0.1, 1.5])
+def test_deluge_rejects_invalid_finish_fraction(fraction):
+    alignment = simulated(6, 20, seed=1)
+    start = stepwise_addition(alignment, seed=1)
+    with pytest.raises(ValueError):
+        great_deluge(start, lambda t: sankoff_score(t, alignment), max_evaluations=10,
+                     finish_fraction=fraction)
+
+
 @pytest.mark.parametrize("mode", ["annealing", "great-deluge"])
 def test_modes_find_exhaustive_optimum_on_small_alignments(mode):
     for seed in range(3):

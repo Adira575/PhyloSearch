@@ -220,7 +220,8 @@ def simulated_annealing(initial_tree: Tree, score: ScoreFunction, *,
 
 def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
                  max_evaluations: int = 10000, water_level: float | None = None,
-                 rain_rate: float | None = None, seed: int | None = None,
+                 rain_rate: float | None = None, finish_fraction: float = 0.7,
+                 seed: int | None = None,
                  fast_provider: FastNNIProvider | None = None) -> SearchResult:
     """Great deluge over single random NNI moves.
 
@@ -228,15 +229,23 @@ def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
     if its score is <= the water level. One step is one evaluation; after
     every step the level is lowered.
 
-    ``water_level`` (initial level) defaults to the start score plus the mean
-    worsening of a sample of random moves (counted as evaluations).
+    ``water_level`` (initial level) defaults to the start score plus the
+    smallest worsening in a sample of random moves (counted as evaluations).
     ``rain_rate`` is a fixed decrease per evaluation if given. By default the
-    level is lowered by (level - best) / remaining evaluations, i.e. steadily
-    towards the best score found, which it reaches with the last evaluation.
-    This adapts to the score scale and to how much the search has improved.
+    level is lowered by (level - best) / evaluations left until
+    ``finish_fraction * max_evaluations``, i.e. steadily towards the best score
+    found, which it reaches at that point; for the rest of the budget the level
+    equals the best score, so only moves that are not worse than the best tree
+    are accepted (a greedy phase that can still cross score plateaus). This
+    adapts to the score scale and to how much the search has improved.
+    A low start level and a final greedy phase gave clearly better and more
+    stable scores than the mean worsening and finishing at the very end
+    (benchmark on 50/100-taxon simulated data, 10,000 evaluations).
     """
     if rain_rate is not None and rain_rate < 0:
         raise ValueError("rain_rate must be non-negative.")
+    if not 0 < finish_fraction <= 1:
+        raise ValueError("finish_fraction must be in (0, 1].")
     start = time.perf_counter()
     rng = random.Random(seed)
     moves, current_score = _single_move_state(initial_tree, score, fast_provider)
@@ -245,8 +254,9 @@ def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
     if water_level is None:
         deltas, evaluations = _sample_worsening(
             moves, current_score, rng, _calibration_samples(max_evaluations))
-        water_level = current_score + (sum(deltas) / len(deltas) if deltas else 1.0)
+        water_level = current_score + (min(deltas) if deltas else 1.0)
     level = float(water_level)
+    finish = max(1, int(finish_fraction * max_evaluations))
     while evaluations < max_evaluations:
         move = moves.random_move(rng)
         if move is None:
@@ -262,8 +272,10 @@ def great_deluge(initial_tree: Tree, score: ScoreFunction, *,
         if rain_rate is not None:
             level -= rain_rate
         else:
-            remaining = max_evaluations - evaluations
-            if remaining > 0 and level > best.score:
+            remaining = finish - evaluations
+            if remaining <= 0:
+                level = best.score
+            elif level > best.score:
                 level -= (level - best.score) / remaining
     return SearchResult(best.result(), best.score, evaluations, accepted,
                         time.perf_counter() - start, best.history)
