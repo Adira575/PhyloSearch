@@ -3,13 +3,14 @@
 Two-person group (Adira575, FlxLfr). Record meetings as they happen; do not
 reconstruct attendance, decisions or work after the fact.
 
-| Date | Attendees | Tutor meeting? | Work demonstrated | Decisions | Next actions (owner, due) |
-|---|---|---|---|---|---|
+| Date             | Attendees      | Tutor meeting? | Work demonstrated | Decisions                                                                                                                      | Next actions (owner, due)                                                                             |
+| ---------------- | -------------- | -------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| 2026-12-02 (Wed) | All three      | Yes            |                   | Feedback: build simulated datasets with a known true tree for the benchmarks                                                   | Simulated benchmark datasets (FlxLfr); done 2026-12-17, commits eabecb0, 2dd9e2d                      |
+| 2026-12-17 (Thu) | Banu and Felix | Yes            |                   | Great deluge underperforms on many taxa (0/3 runs at best score on t100); General feedback: "Try other seeds for benchmarking" | Fix great-deluge schedule (FlxLfr; done 2026-12-17, 7dc0c72); benchmark with different seeds (FlxLfr) |
 
 ## Who does what
 
-"Planned" is the agreed split. "Actually done" is filled in from the git
-history and this log, with commit references, before the hand-in.
+"Planned" is the agreed split. "Actually done" is filled in from the git history and this log, with commit references, before the hand-in.
 
 | Area | Planned | Actually done (commits) |
 |---|---|---|
