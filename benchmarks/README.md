@@ -68,6 +68,38 @@ python benchmarks/score_external_trees.py alignment.phy --format phylip \
   --tool NAME --version VERSION --tree tree.nwk --true-tree true_tree.nwk
 ```
 
+## Where the real datasets come from
+
+The `real_*` datasets are published alignments. `make_real_dataset.py` does not
+generate them: it downloads the finished alignment and writes it as PHYLIP, FASTA and
+TNT files.
+
+| Folder | Content | Origin | Downloaded from |
+|---|---|---|---|
+| `real_tetrapods_18S` | 18S rRNA, 27 tetrapods | TreeBASE M336 | [vbpi-gnn][vbpi], `DS1.fasta` |
+| `real_mammals_COII_cytb` | mitochondrial genes COII and cytb, 57 mammals | TreeBASE M1809 | [vbpi-gnn][vbpi], `DS7.fasta` |
+| `real_fungi_28S` | 28S rDNA, 63 fungi | TreeBASE M755 | [vbpi-gnn][vbpi], `DS8.fasta` |
+| `real_mammals_ND5` | mitochondrial gene ND5, 111 mammals | test data of the RAxML authors | [stamatak/test-Datasets][raxml], `ND5.phy` |
+
+[vbpi]: https://github.com/zcrabbit/vbpi-gnn/tree/963045d9568019eeace0d115d41321b51e18d4ce/data/hohna_datasets_fasta
+[raxml]: https://github.com/stamatak/test-Datasets/tree/f4310794b04e64e94561e8c3f8d086b555e42276/DNA-Data/128/split-partitions
+
+[TreeBASE](https://www.treebase.org) is a public database of alignments and trees from
+publications. The three TreeBASE alignments were downloaded from copies in a GitHub
+repository, not from TreeBASE itself. To cite them as test data, use
+[Lakner et al. (2008)](https://pages.stat.wisc.edu/~larget/Papers/Lakner-etal-SysBio-2008.pdf),
+which lists them as data sets 1, 8 and 9.
+
+The script changes only two things: special characters in names become `_`, and taxa
+with a sequence identical to an earlier one are left out, because they never change the
+parsimony score. ND5 therefore has 111 instead of 128 taxa. The exact download address
+is in each `params.json`.
+
+In ND5 even distant relatives such as *Tarsius* and *Lemur* have identical sequences,
+which is not biologically plausible. Use this dataset only to test the search and draw
+no biological conclusions from its tree. Sizes and statistics of all datasets are in
+[data/README.md](data/README.md).
+
 ## Required external comparison
 
 The course topic sheet names MPBoot (IQ-TREE family) and TNT, with IQ-TREE's
