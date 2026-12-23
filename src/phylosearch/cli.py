@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="phylosearch",
         description="Maximum-parsimony phylogenetic tree search using NNI rearrangements.",
     )
-    parser.add_argument("alignment", help="Aligned FASTA or sequential PHYLIP file")
+    parser.add_argument("alignment", help="Aligned FASTA or PHYLIP file")
     parser.add_argument("--format", choices=("fasta", "phylip"), default="fasta")
     parser.add_argument("--cost-matrix", help="JSON file mapping state pairs to transition costs")
     parser.add_argument("--mode", choices=("hill", "annealing", "great-deluge"), default="hill")

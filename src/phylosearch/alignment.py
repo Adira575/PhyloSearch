@@ -58,29 +58,66 @@ def read_fasta(source: str | Path) -> Alignment:
 
 
 def read_phylip(source: str | Path) -> Alignment:
-    """Read sequential PHYLIP: first line 'number_of_taxa number_of_sites'."""
-    lines = [line.rstrip() for line in _read_text(source).splitlines() if line.strip()]
+    """Read relaxed PHYLIP (names end at the first whitespace, any length).
+
+    The first line is 'number_of_taxa number_of_sites'. Three layouts work:
+    one line per taxon, interleaved blocks (names in the first block only or
+    repeated in every block), and sequences wrapped over several lines.
+    """
+    lines = [line.split() for line in _read_text(source).splitlines() if line.strip()]
     if not lines:
         raise ValueError("Empty PHYLIP input.")
     try:
-        n_taxa, n_sites = map(int, lines[0].split()[:2])
-    except (ValueError, IndexError) as exc:
+        n_taxa, n_sites = map(int, lines[0][:2])
+    except ValueError as exc:
         raise ValueError("Invalid PHYLIP header.") from exc
-    if len(lines) != n_taxa + 1:
-        raise ValueError("Expected one sequence line per taxon (sequential PHYLIP).")
+    body = lines[1:]
+    if len(body) < n_taxa:
+        raise ValueError(f"Header declares {n_taxa} taxa but only {len(body)} lines follow.")
+    records = _phylip_interleaved(body, n_taxa)
+    if records is None or any(len(sequence) != n_sites for _, sequence in records):
+        records = _phylip_wrapped(body, n_sites) or records
+    if records is None or len(records) != n_taxa:
+        raise ValueError(f"Could not read {n_taxa} taxa with {n_sites} sites each.")
     sequences: dict[str, str] = {}
-    for line in lines[1:]:
-        fields = line.split()
-        if len(fields) < 2:
-            raise ValueError(f"Invalid PHYLIP sequence line: {line!r}")
-        name, sequence = fields[0], "".join(fields[1:]).upper()
+    for name, sequence in records:
         if name in sequences:
             raise ValueError(f"Duplicate taxon name: {name}")
-        sequences[name] = sequence
-    alignment = Alignment(sequences)
-    if alignment.n_sites != n_sites:
-        raise ValueError(f"Header declares {n_sites} sites but sequences have {alignment.n_sites}.")
-    return alignment
+        if len(sequence) != n_sites:
+            raise ValueError(f"Header declares {n_sites} sites but {name} has {len(sequence)}.")
+        sequences[name] = sequence.upper()
+    return Alignment(sequences)
+
+
+def _phylip_interleaved(body: list[list[str]], n_taxa: int) -> list[tuple[str, str]] | None:
+    """Blocks of n_taxa lines; a file with one line per taxon is a single block."""
+    if len(body) % n_taxa or any(len(fields) < 2 for fields in body[:n_taxa]):
+        return None
+    names = [fields[0] for fields in body[:n_taxa]]
+    parts = [fields[1:] for fields in body[:n_taxa]]
+    for start in range(n_taxa, len(body), n_taxa):
+        block = body[start:start + n_taxa]
+        repeated = all(len(fields) > 1 and fields[0] == name
+                       for fields, name in zip(block, names))
+        for part, fields in zip(parts, block):
+            part.extend(fields[1:] if repeated else fields)
+    return [(name, "".join(part)) for name, part in zip(names, parts)]
+
+
+def _phylip_wrapped(body: list[list[str]], n_sites: int) -> list[tuple[str, str]] | None:
+    """One taxon after the other; each sequence continues until it has n_sites characters."""
+    records: list[tuple[str, str]] = []
+    name, sequence = None, ""
+    for fields in body:
+        if name is None:
+            name, fields = fields[0], fields[1:]
+        sequence += "".join(fields)
+        if len(sequence) > n_sites:
+            return None
+        if len(sequence) == n_sites:
+            records.append((name, sequence))
+            name, sequence = None, ""
+    return records if name is None else None
 
 
 def _read_text(source: str | Path) -> str:

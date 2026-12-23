@@ -1,10 +1,18 @@
 """Newick reader and writer for unrooted trees."""
 
+import re
+
 from .tree import Tree
 
 
-def loads_newick(text: str) -> Tree:
-    """Parse a basic Newick tree; branch lengths and comments are ignored."""
+def loads_newick(text: str, *, resolve: bool = False) -> Tree:
+    """Parse a Newick tree; branch lengths, comments and inner labels are ignored.
+
+    Inner labels include the support values written by other programs, e.g.
+    ``((A,B)95:0.1,C,D);``. With ``resolve=True`` a node with more than three
+    neighbours is split into binary nodes (see ``resolve_polytomies``);
+    otherwise such a tree is rejected.
+    """
     source = text.strip()
     if not source.endswith(";"):
         raise ValueError("Newick input must end with ';'.")
@@ -31,6 +39,8 @@ def loads_newick(text: str) -> Tree:
             if pos >= len(source) or source[pos] != ")":
                 raise ValueError("Expected ')' in Newick input.")
             pos += 1
+            while pos < len(source) and source[pos] not in ",():[":
+                pos += 1  # label or support value of the inner node
             _skip_suffix()
             return node
         start = pos
@@ -48,16 +58,18 @@ def loads_newick(text: str) -> Tree:
         return node
 
     def _skip_suffix() -> None:
+        """Skip branch lengths (':0.1') and comments ('[...]') in any order."""
         nonlocal pos
-        while pos < len(source) and source[pos] == ":":
-            pos += 1
-            while pos < len(source) and source[pos] not in ",()":
+        while pos < len(source) and source[pos] in ":[":
+            if source[pos] == "[":
+                end = source.find("]", pos)
+                if end < 0:
+                    raise ValueError("Unclosed Newick comment.")
+                pos = end + 1
+            else:
                 pos += 1
-        while pos < len(source) and source[pos] == "[":
-            end = source.find("]", pos)
-            if end < 0:
-                raise ValueError("Unclosed Newick comment.")
-            pos = end + 1
+                while pos < len(source) and source[pos] not in ",()[":
+                    pos += 1
 
     root = parse_subtree()
     if pos != len(source):
@@ -69,8 +81,39 @@ def loads_newick(text: str) -> Tree:
         tree.remove_edge(root, right)
         del tree.adjacency[root]
         tree.add_edge(left, right)
+    if resolve:
+        resolve_polytomies(tree)
     tree.validate()
     return tree
+
+
+def resolve_polytomies(tree: Tree) -> int:
+    """Split nodes with more than three neighbours in place; return the number of new nodes.
+
+    The parsimony score of the binary tree is at most that of the polytomy,
+    because the new edges can always carry the same state at both ends. The
+    choice of split is arbitrary but always the same for the same input.
+    """
+    added = 0
+    for node in list(tree.adjacency):
+        while len(tree.adjacency[node]) > 3:
+            moved = sorted(tree.adjacency[node], key=str)[:2]
+            new = f"R{added}"
+            added += 1
+            for neighbour in moved:
+                tree.remove_edge(node, neighbour)
+                tree.add_edge(new, neighbour)
+            tree.add_edge(node, new)
+    return added
+
+
+def tnt_to_newick(text: str) -> str:
+    """First tree of a TNT tree file (tsave*): '(A (B C ))*' becomes '(A,(B,C));'."""
+    match = re.search(r"tread\s*(?:'[^']*')?\s*(\([^;*]*\))", text)
+    if not match:
+        raise ValueError("No tree in parenthetical notation found in the TNT file.")
+    tree = re.sub(r"\s+\)", ")", re.sub(r"=\S*?(?=[\s()])", "", match.group(1)))
+    return re.sub(r"\s+|(?<=\))(?=\()|(?<=[^\s(),])(?=\()", ",", tree.replace("( ", "(")) + ";"
 
 
 def dumps_newick(tree: Tree) -> str:
