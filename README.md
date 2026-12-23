@@ -18,6 +18,41 @@ A Python implementation of maximum-parsimony phylogenetic tree search for the BI
 - Parsimony bootstrap split-support extension
 - Reproducible simulation and benchmarking, including runs of MPBoot, IQ-TREE and TNT
 
+## Code overview
+
+The library is in `src/phylosearch/`. The command `phylosearch` starts `cli.py`, which
+imports only `alignment`, `parsimony` (the default cost matrix), `search` and `newick`.
+All other modules of a search are loaded by these four, mostly by `search.py`.
+
+**A search, in the order the modules are used:**
+
+| Module | Responsible for | Used by |
+|---|---|---|
+| `cli.py` | command-line options, starts the search, writes the result | command `phylosearch` |
+| `alignment.py` | reading FASTA and PHYLIP, checking the alignment | almost all modules |
+| `search.py` | hill climbing, simulated annealing, great deluge, random restarts | `cli`, `bootstrap` |
+| `patterns.py` | merging identical columns into weighted site patterns (NumPy arrays) | `parsimony`, `views` |
+| `starting_tree.py` | start trees: stepwise addition and neighbour joining | `search` |
+| `tree.py` | the unrooted binary tree: nodes, edges, validity check | almost all modules |
+| `nni.py` | listing, drawing, applying and undoing NNI moves | `search`, `views` |
+| `views.py` | fast scoring of NNI moves and insertions from cached subtree views | `search`, `starting_tree` |
+| `parsimony.py` | Sankoff and Fitch scores, default cost matrix | `views`, `search`, `starting_tree` |
+| `newick.py` | reading and writing trees as Newick text | `cli`, `bootstrap_cli`, benchmarks |
+
+**Extension, evaluation and testing** (not needed for a normal search):
+
+| Module | Responsible for | Used by |
+|---|---|---|
+| `bootstrap.py` | bootstrap: resampling columns, support of each split | `bootstrap_cli` |
+| `bootstrap_cli.py` | command-line options of the bootstrap | command `phylosearch-bootstrap` |
+| `metrics.py` | splits of a tree, Robinson-Foulds distance | `bootstrap`, `exhaustive`, benchmarks |
+| `exhaustive.py` | all trees and the optimal score for up to eight taxa | tests |
+| `simulation.py` | small DNA simulator for known trees | tests, benchmarks |
+
+`__main__.py` makes `python -m phylosearch` work and only calls `cli.py`. The benchmark
+scripts are in [benchmarks/](benchmarks/), the tests in `tests/`. How the algorithms
+work is explained in [docs/ALGORITHMS.md](docs/ALGORITHMS.md).
+
 ## Installation
 
 Python 3.10+ is recommended.
