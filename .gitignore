@@ -12,3 +12,9 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
+
+# Raw per-run benchmark output and test runs; the .csv/.md summaries are tracked
+results/*_trees/
+results/*_runs/
+results/tnt_test*
+results/demo_*
