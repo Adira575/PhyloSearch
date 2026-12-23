@@ -1,0 +1,15 @@
+{
+  "generator": "benchmarks/make_real_dataset.py",
+  "source": "TreeBASE M755, 28S rDNA (data set 9 in Lakner et al. 2008)",
+  "file": "https://raw.githubusercontent.com/zcrabbit/vbpi-gnn/963045d9568019eeace0d115d41321b51e18d4ce/data/hohna_datasets_fasta/DS8.fasta",
+  "taxa_in_file": 64,
+  "identical_taxa_left_out": {
+    "Stanjemonium_grisellum": "Stanjemonium_fuscescens"
+  },
+  "n_taxa": 63,
+  "n_sites": 1008,
+  "variable_sites": 324,
+  "parsimony_informative_sites": 229,
+  "distinct_site_patterns": 407,
+  "gap_missing_or_ambiguous_fraction": 0.2078
+}

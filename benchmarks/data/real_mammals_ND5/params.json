@@ -1,0 +1,31 @@
+{
+  "generator": "benchmarks/make_real_dataset.py",
+  "source": "stamatak/test-Datasets 128, mitochondrial ND5",
+  "file": "https://raw.githubusercontent.com/stamatak/test-Datasets/f4310794b04e64e94561e8c3f8d086b555e42276/DNA-Data/128/split-partitions/ND5.phy",
+  "taxa_in_file": 128,
+  "identical_taxa_left_out": {
+    "Elephas_Prob6": "Elephas_Prob1",
+    "Loxodonta_Prob8": "Loxodonta_Prob3",
+    "Procavia_Hyra2": "Procavia_Hyra1",
+    "Echinops_Afrosc1": "Chrysochloris_Afroth",
+    "Halichoerus_Carni10": "Halicoerus_Carni4",
+    "Phocoena_Cet4": "Balaonoptera_Cet3",
+    "Rhinolophus_Chir4": "Mystacina_Chir3",
+    "Manis_Phol1": "Eumetopias_Carni6",
+    "Soriculus_Insec11": "Episoriculus_Insec5",
+    "Jaculus_Rod6": "Spalax_Rod5",
+    "Cavia_Rod8": "Thryonomys_Rod7",
+    "Nannospalax_Rod11": "Spalax_Rod5",
+    "Sciurus_Rod13": "Thryonomys_Rod7",
+    "Tupaia_Scand2": "Tupaia_Scand1",
+    "Cynocephalus_Derm2": "Cynocephalus_Derm1",
+    "Nycticebus_Prim3": "Lemur_Prim2",
+    "Tarsius_Prim4": "Lemur_Prim2"
+  },
+  "n_taxa": 111,
+  "n_sites": 1836,
+  "variable_sites": 1400,
+  "parsimony_informative_sites": 1281,
+  "distinct_site_patterns": 1393,
+  "gap_missing_or_ambiguous_fraction": 0.0105
+}

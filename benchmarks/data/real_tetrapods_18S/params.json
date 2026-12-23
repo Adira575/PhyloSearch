@@ -1,0 +1,13 @@
+{
+  "generator": "benchmarks/make_real_dataset.py",
+  "source": "TreeBASE M336, 18S rRNA (data set 1 in Lakner et al. 2008)",
+  "file": "https://raw.githubusercontent.com/zcrabbit/vbpi-gnn/963045d9568019eeace0d115d41321b51e18d4ce/data/hohna_datasets_fasta/DS1.fasta",
+  "taxa_in_file": 27,
+  "identical_taxa_left_out": {},
+  "n_taxa": 27,
+  "n_sites": 1949,
+  "variable_sites": 373,
+  "parsimony_informative_sites": 206,
+  "distinct_site_patterns": 934,
+  "gap_missing_or_ambiguous_fraction": 0.2042
+}
