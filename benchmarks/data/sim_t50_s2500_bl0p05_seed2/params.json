@@ -1,0 +1,26 @@
+{
+  "generator": "benchmarks/make_simulated_dataset.py",
+  "model": "JC69+G",
+  "seed": 2,
+  "n_taxa": 50,
+  "mean_branch_length": 0.05,
+  "gamma_alpha": 0.5,
+  "gamma_categories": 4,
+  "gamma_category_rates": [
+    0.0334,
+    0.2523,
+    0.8211,
+    2.8931
+  ],
+  "tree_length": 4.7586,
+  "variable_sites": 1738,
+  "parsimony_informative_sites": 1585,
+  "distinct_site_patterns": 1668,
+  "n_sites": 2500,
+  "base_frequencies": {
+    "A": 0.2594,
+    "C": 0.246,
+    "G": 0.2476,
+    "T": 0.247
+  }
+}
