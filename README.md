@@ -4,7 +4,7 @@ A Python implementation of maximum-parsimony phylogenetic tree search for the BI
 
 ## Implemented
 
-- Aligned FASTA and sequential PHYLIP input
+- Aligned FASTA and PHYLIP input (one line per taxon, interleaved or wrapped)
 - Site-pattern compression with multiplicities
 - Unrooted binary tree representation and Newick reader/writer
 - Weighted Sankoff scoring for user-supplied symmetric state-cost matrices
@@ -16,7 +16,7 @@ A Python implementation of maximum-parsimony phylogenetic tree search for the BI
 - Random restarts, Newick output and a command-line interface
 - Exhaustive enumeration and optimal-score helper for up to eight taxa
 - Parsimony bootstrap split-support extension
-- Reproducible simulation, benchmarking and external-tree scoring scripts
+- Reproducible simulation and benchmarking, including runs of MPBoot, IQ-TREE and TNT
 
 ## Installation
 
@@ -37,7 +37,7 @@ phylosearch examples/five_taxa.fasta --mode hill --start stepwise \
 ```
 
 Try `--mode annealing` or `--mode great-deluge`. Use `--format phylip`
-for sequential PHYLIP input, `--cost-matrix examples/ts_tv_cost_matrix.json`
+for PHYLIP input, `--cost-matrix examples/ts_tv_cost_matrix.json`
 for an explicit symmetric state-cost matrix (here: transitions cost 1,
 transversions cost 2), and `--no-views` to benchmark
 full Sankoff rescoring against directional views.
@@ -50,6 +50,73 @@ phylosearch-bootstrap examples/five_taxa.fasta --replicates 100 \
 ```
 
 Run `python -m phylosearch --help` or `phylosearch-bootstrap --help` for options.
+
+## Running the benchmarks
+
+The benchmarks compare our search modes (a single hill climbing descent, hill climbing
+with restarts, simulated annealing, great deluge) with MPBoot, IQ-TREE's parsimony
+starting tree and TNT. MPBoot has no Windows package on conda, so run them on
+Linux or, on Windows, in WSL (Ubuntu). All commands start in the repository folder.
+
+**1. Set up once.** This installs Python, MPBoot and IQ-TREE; it needs conda, e.g.
+[Miniforge](https://github.com/conda-forge/miniforge).
+
+```bash
+conda env create -f benchmarks/environment-competitors.yml
+```
+
+TNT has to be installed by hand, see [benchmarks/README.md](benchmarks/README.md).
+
+**2. In every new terminal:**
+
+```bash
+conda activate phylosearch-bench
+export PYTHONPATH=src PYTHONHASHSEED=0
+```
+
+**3. Short demo on one dataset** (20 taxa, under a minute). It writes to
+`results/demo_*` and leaves the measured results alone.
+
+```bash
+python benchmarks/run_datasets.py --pattern sim_t20_s2500_bl0p05_seed1 \
+  --output results/demo_ours.csv
+python benchmarks/run_external.py --pattern sim_t20_s2500_bl0p05_seed1 \
+  --tools mpboot iqtree --ours results/demo_ours.csv --output results/demo_external.csv
+```
+
+**4. Full benchmark** on all simulated datasets. The first two commands replace the
+files in `results/`; `--append` adds the TNT runs to the second one. Our own searches
+take roughly 40 minutes, the other programs a few minutes. Run one command after the
+other, because parallel runs distort the times.
+
+```bash
+python benchmarks/run_datasets.py
+python benchmarks/run_external.py --pattern "sim_*" --tools mpboot iqtree
+python benchmarks/run_external.py --pattern "sim_*" --tools tnt --tnt ~/tnt/TNT-bin/tnt --append
+```
+
+**5. Real data.** The same two scripts on the `real_*` datasets, with their own result
+files, so that simulated and real results stay apart:
+
+```bash
+python benchmarks/run_datasets.py --pattern "real_*" --output results/real_ours.csv
+python benchmarks/run_external.py --pattern "real_*" --tools mpboot iqtree tnt \
+  --tnt ~/tnt/TNT-bin/tnt --ours results/real_ours.csv --output results/real_external.csv
+```
+
+| Result file | Content |
+|---|---|
+| `results/datasets_benchmark.md` | our own search modes |
+| `results/external_benchmark.md` | all programs side by side |
+| `results/real_ours.md`, `results/real_external.md` | the same for the real datasets |
+| the `.csv` files next to them | every single run |
+
+The tables show how often each program finds the best known score, how far off it is
+on average, the Robinson-Foulds distance to the true tree (real data: to the nearest
+best tree of MPBoot or TNT) and the time per run. All
+trees are scored with our Sankoff code. Compare times only if both scripts ran in the
+same environment. The datasets are described in
+[benchmarks/data/README.md](benchmarks/data/README.md).
 
 ## Algorithm notes
 
@@ -82,11 +149,10 @@ memory, score, RF distance and NNI evaluations. Do not report unrun numbers.
 
 ## Important scope notes
 
-- PHYLIP support is sequential (one line per taxon), not interleaved.
+- PHYLIP names end at the first whitespace; names containing spaces are not supported.
 - The bootstrap extension is implemented; it still has to be confirmed with
   the tutor as the group's extension.
-- External competitor runs, real-data acquisition and final measured results
-  are still open.
+- The runs on real data are still open.
 
 ## Team
 

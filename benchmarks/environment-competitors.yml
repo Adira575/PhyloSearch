@@ -1,0 +1,14 @@
+# Linux/WSL environment for benchmarks/run_external.py: PhyloSearch plus the
+# programs we compare with. TNT is not on conda, see benchmarks/README.md.
+# Create (from the repository root):  conda env create -f benchmarks/environment-competitors.yml
+name: phylosearch-bench
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  - numpy>=1.24
+  - pytest>=7.4
+  - matplotlib>=3.7
+  - mpboot=1.2
+  - iqtree=3.1.4

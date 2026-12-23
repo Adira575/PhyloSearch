@@ -31,22 +31,42 @@ This verifies that view-based scores equal full Sankoff scores and measures
 the time for both approaches on the same candidate neighbourhood, including
 candidate generation in both measurements.
 
-## External competitor tree scoring
+## Comparison with MPBoot, IQ-TREE and TNT
 
-After running MPBoot/IQ-TREE or TNT with the settings agreed by the group, save
-each final tree as a Newick file and score it on the identical alignment:
+`run_external.py` runs the other programs on the folders in `benchmarks/data/`,
+scores the returned trees with our Sankoff code and writes
+`results/external_benchmark.{csv,md}` plus all trees and logs. It needs Linux;
+on Windows use WSL. All programs run single-threaded.
 
 ```bash
-python benchmarks/score_external_trees.py data/example.fasta \
-  --tool MPBoot --version "recorded-version" --tree results/mpboot.nwk \
-  --true-tree data/known_tree.nwk
+conda env create -f benchmarks/environment-competitors.yml   # MPBoot, IQ-TREE, Python
+conda activate phylosearch-bench
+export PYTHONPATH=src PYTHONHASHSEED=0
+
+python benchmarks/run_external.py --pattern "sim_*_seed1" --tools mpboot iqtree
+python benchmarks/run_external.py --pattern "sim_*_seed1" --tools tnt --tnt ~/tnt/TNT-bin/tnt --append
 ```
 
-Repeat with `--tool TNT` and with IQ-TREE's parsimony starting-tree output.
-For real alignments omit `--true-tree`; the script reports parsimony score
-and should be supplemented with RF distances between the competitor trees.
-Record external wall time and peak memory from the tool's own run logs or
-operating-system measurements; do not infer them from tree files.
+| Program | Settings | What it is |
+|---|---|---|
+| MPBoot | defaults (100 start trees, SPR, ratchet, stops after 100 iterations without improvement) | full parsimony search |
+| IQ-TREE | `-te PARS -m JC -T 1` | only the parsimony starting tree, the quick baseline |
+| TNT | `xmult=hits 3 level 3` | driven search; change with `--tnt-hits`, `--tnt-level` |
+
+TNT is not on conda. Download the Linux version from
+https://www.lillo.org.ar/phylogeny/tnt/, unzip it to `~/tnt` and start
+`~/tnt/TNT-bin/tnt` once by hand to accept its licence. The licence does not allow passing the program on, so do not commit it.
+Publications must acknowledge the Willi Hennig Society and cite Goloboff & Morales
+(2023), doi:10.1111/cla.12524.
+
+For a fair time comparison run `run_datasets.py` in the same WSL environment on
+the same machine. Trees from any other program can still be scored with
+`score_external_trees.py`:
+
+```bash
+python benchmarks/score_external_trees.py alignment.phy --format phylip \
+  --tool NAME --version VERSION --tree tree.nwk --true-tree true_tree.nwk
+```
 
 ## Required external comparison
 
